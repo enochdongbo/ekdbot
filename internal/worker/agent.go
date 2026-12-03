@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,14 +21,16 @@ import (
 )
 
 type AgentConfig struct {
-	APIBaseURL   string
-	Token        string
-	WorkerID     string
-	Model        string
-	OllamaURL    string
-	OllamaToken  string
-	OllamaLaunch string
-	Logger       *slog.Logger
+	APIBaseURL              string
+	Token                   string
+	WorkerID                string
+	Model                   string
+	OllamaURL               string
+	OllamaToken             string
+	OllamaLaunch            string
+	OllamaSSHKeyFile        string
+	OllamaSSHKnownHostsFile string
+	Logger                  *slog.Logger
 }
 
 type responseGenerator interface {
@@ -49,6 +52,12 @@ type ollamaTags struct {
 	} `json:"models"`
 }
 
+const (
+	ollamaSSHTunnelLocalEndpoint = "http://127.0.0.1:11435"
+	ollamaSSHTunnelForward       = "127.0.0.1:11435:127.0.0.1:11434"
+	ollamaSSHSessionLauncher     = "/data/dongbo/bin/ekdbot-ollama-session.sh"
+)
+
 func RunAgent(ctx context.Context, config AgentConfig) error {
 	if config.Logger == nil {
 		config.Logger = slog.Default()
@@ -64,12 +73,22 @@ func RunAgent(ctx context.Context, config AgentConfig) error {
 	}
 	if config.OllamaLaunch == "" {
 		config.OllamaLaunch = "/data/dongbo/bin/ollama-serve.sh"
+		if strings.HasPrefix(config.OllamaURL, "ssh://") {
+			config.OllamaLaunch = ollamaSSHSessionLauncher
+		}
 	}
 	api, err := NewAPIClient(config.APIBaseURL, config.Token)
 	if err != nil {
 		return err
 	}
-	generator, err := newConfiguredOllamaGenerator(config.OllamaURL, config.OllamaToken, config.OllamaLaunch, config.Model)
+	generator, err := newConfiguredOllamaGenerator(
+		config.OllamaURL,
+		config.OllamaToken,
+		config.OllamaLaunch,
+		config.Model,
+		config.OllamaSSHKeyFile,
+		config.OllamaSSHKnownHostsFile,
+	)
 	if err != nil {
 		return err
 	}
@@ -119,6 +138,16 @@ type ollamaGenerator struct {
 	client   *http.Client
 }
 
+type sshTunnelOllamaGenerator struct {
+	target         string
+	remoteCommand  string
+	keyFile        string
+	knownHostsFile string
+	sshPath        string
+	model          string
+	client         *http.Client
+}
+
 func newOllamaGenerator(endpoint, launcher, model string) (*ollamaGenerator, error) {
 	parsed, err := url.Parse(endpoint)
 	if err != nil || parsed.Scheme != "http" || parsed.Host == "" || parsed.User != nil ||
@@ -137,10 +166,16 @@ func newOllamaGenerator(endpoint, launcher, model string) (*ollamaGenerator, err
 	}, nil
 }
 
-func newConfiguredOllamaGenerator(endpoint, token, launcher, model string) (responseGenerator, error) {
+func newConfiguredOllamaGenerator(endpoint, token, launcher, model, sshKeyFile, knownHostsFile string) (responseGenerator, error) {
 	parsed, err := url.Parse(endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("parse Ollama URL: %w", err)
+	}
+	if parsed.Scheme == "ssh" {
+		if strings.TrimSpace(token) != "" {
+			return nil, fmt.Errorf("do not configure an Ollama bearer token for SSH tunnel inference")
+		}
+		return newSSHTunnelOllamaGenerator(endpoint, sshKeyFile, knownHostsFile, launcher, model)
 	}
 	if parsed.Scheme == "http" && isLoopback(parsed.Hostname()) {
 		if strings.TrimSpace(token) != "" {
@@ -149,6 +184,139 @@ func newConfiguredOllamaGenerator(endpoint, token, launcher, model string) (resp
 		return newOllamaGenerator(endpoint, launcher, model)
 	}
 	return newRemoteOllamaGenerator(endpoint, token, model)
+}
+
+func newSSHTunnelOllamaGenerator(endpoint, keyFile, knownHostsFile, remoteCommand, model string) (*sshTunnelOllamaGenerator, error) {
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed.Scheme != "ssh" || parsed.Host == "" ||
+		parsed.User == nil || parsed.User.Username() == "" || parsed.User.Username() != parsed.User.String() ||
+		parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" ||
+		(parsed.Path != "" && parsed.Path != "/") ||
+		(parsed.Port() != "" && parsed.Port() != "22") {
+		return nil, fmt.Errorf("Ollama SSH URL must be ssh://user@private-ip with no credentials, path, query, or custom port")
+	}
+	username := parsed.User.Username()
+	if !validSSHUsername(username) {
+		return nil, fmt.Errorf("Ollama SSH URL contains an invalid user")
+	}
+	hostIP := net.ParseIP(parsed.Hostname())
+	if hostIP == nil || hostIP.To4() == nil || !hostIP.IsPrivate() {
+		return nil, fmt.Errorf("Ollama SSH host must be a private IPv4 address")
+	}
+	if strings.TrimSpace(model) == "" {
+		return nil, fmt.Errorf("Ollama model is required")
+	}
+	if !validRemoteCommand(remoteCommand) {
+		return nil, fmt.Errorf("Ollama SSH launcher must be a safe absolute executable path")
+	}
+	if err := validateSSHIdentityFile(keyFile); err != nil {
+		return nil, err
+	}
+	if err := validateKnownHostsFile(knownHostsFile); err != nil {
+		return nil, err
+	}
+	sshPath, err := exec.LookPath("ssh")
+	if err != nil {
+		return nil, fmt.Errorf("find OpenSSH client: %w", err)
+	}
+	return &sshTunnelOllamaGenerator{
+		target:         username + "@" + hostIP.String(),
+		remoteCommand:  remoteCommand,
+		keyFile:        keyFile,
+		knownHostsFile: knownHostsFile,
+		sshPath:        sshPath,
+		model:          model,
+		client: &http.Client{
+			Timeout:   5 * time.Minute,
+			Transport: &http.Transport{Proxy: nil},
+		},
+	}, nil
+}
+
+func validSSHUsername(username string) bool {
+	for index, char := range username {
+		letter := char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z'
+		if index == 0 {
+			if !letter && char != '_' {
+				return false
+			}
+			continue
+		}
+		if !letter && (char < '0' || char > '9') && char != '_' && char != '-' {
+			return false
+		}
+	}
+	return username != ""
+}
+
+func validRemoteCommand(command string) bool {
+	if !filepath.IsAbs(command) || filepath.Clean(command) != command || command == "/" {
+		return false
+	}
+	for _, char := range command {
+		if (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') ||
+			(char >= '0' && char <= '9') || char == '/' || char == '.' || char == '_' || char == '-' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func validateSSHIdentityFile(path string) error {
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("Ollama SSH identity file must be an absolute path")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("read Ollama SSH identity file: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return fmt.Errorf("Ollama SSH identity file must be a regular file with mode 0600 or stricter")
+	}
+	return nil
+}
+
+func validateKnownHostsFile(path string) error {
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("Ollama SSH known-hosts file must be an absolute path")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("read Ollama SSH known-hosts file: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() == 0 || info.Mode().Perm()&0022 != 0 {
+		return fmt.Errorf("Ollama SSH known-hosts file must be a non-empty regular file not writable by group or others")
+	}
+	return nil
+}
+
+func (g *sshTunnelOllamaGenerator) sshArgs() []string {
+	return []string{
+		"-F", "/dev/null",
+		"-T",
+		"-o", "BatchMode=yes",
+		"-o", "StrictHostKeyChecking=yes",
+		"-o", "GlobalKnownHostsFile=/dev/null",
+		"-o", "UserKnownHostsFile=" + g.knownHostsFile,
+		"-o", "UpdateHostKeys=no",
+		"-o", "IdentitiesOnly=yes",
+		"-o", "PasswordAuthentication=no",
+		"-o", "KbdInteractiveAuthentication=no",
+		"-o", "PreferredAuthentications=publickey",
+		"-o", "ForwardAgent=no",
+		"-o", "PermitLocalCommand=no",
+		"-o", "RequestTTY=no",
+		"-o", "ExitOnForwardFailure=yes",
+		"-o", "ConnectTimeout=10",
+		"-o", "ServerAliveInterval=30",
+		"-o", "ServerAliveCountMax=3",
+		"-i", g.keyFile,
+		"-p", "22",
+		"-L", ollamaSSHTunnelForward,
+		g.target,
+		"OLLAMA_KEEP_ALIVE=0 " + g.remoteCommand,
+	}
 }
 
 func (g *ollamaGenerator) Generate(ctx context.Context, history []chat.ContextMessage) (string, error) {
@@ -177,22 +345,70 @@ func (g *ollamaGenerator) Generate(ctx context.Context, history []chat.ContextMe
 	}()
 	defer stopProcess(command, done)
 
-	tags, err := g.waitForReady(ctx, done)
+	tags, err := waitForOllamaReady(ctx, g.client, g.endpoint, done)
 	if err != nil {
 		return "", err
 	}
-	foundModel := false
-	for _, model := range tags.Models {
-		if model.Name == g.model {
-			foundModel = true
-			break
-		}
-	}
-	if !foundModel {
-		return "", fmt.Errorf("local Ollama model %q is not installed; refusing a registry pull", g.model)
+	if err := requireInstalledModel(tags, g.model); err != nil {
+		return "", err
 	}
 
 	return generateOllama(ctx, g.client, g.endpoint, g.model, "", history)
+}
+
+func (g *sshTunnelOllamaGenerator) Generate(ctx context.Context, history []chat.ContextMessage) (output string, generateErr error) {
+	address := strings.TrimPrefix(ollamaSSHTunnelLocalEndpoint, "http://")
+	connection, err := net.DialTimeout("tcp", address, 500*time.Millisecond)
+	if err == nil {
+		_ = connection.Close()
+		return "", fmt.Errorf("Ollama SSH tunnel port is already in use; refusing an unverified local service")
+	}
+	var operationError net.Error
+	if !errors.As(err, &operationError) && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("check Ollama SSH tunnel port: %w", err)
+	}
+
+	command := exec.CommandContext(ctx, g.sshPath, g.sshArgs()...)
+	command.Stdout = io.Discard
+	command.Stderr = io.Discard
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		return "", fmt.Errorf("open Ollama SSH session input: %w", err)
+	}
+	if err := command.Start(); err != nil {
+		_ = stdin.Close()
+		return "", fmt.Errorf("start Ollama SSH tunnel: %w", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		defer close(done)
+		done <- command.Wait()
+	}()
+	defer func() {
+		g.client.CloseIdleConnections()
+		if err := stopSSHTunnel(command, stdin, done); err != nil {
+			resultErr := fmt.Errorf("close Ollama SSH session: %w", err)
+			generateErr = errors.Join(generateErr, resultErr)
+		}
+	}()
+
+	tags, err := waitForOllamaReady(ctx, g.client, ollamaSSHTunnelLocalEndpoint, done)
+	if err != nil {
+		return "", err
+	}
+	if err := requireInstalledModel(tags, g.model); err != nil {
+		return "", err
+	}
+	return generateOllama(ctx, g.client, ollamaSSHTunnelLocalEndpoint, g.model, "", history)
+}
+
+func requireInstalledModel(tags ollamaTags, modelName string) error {
+	for _, model := range tags.Models {
+		if model.Name == modelName {
+			return nil
+		}
+	}
+	return fmt.Errorf("Ollama model %q is not installed; refusing a registry pull", modelName)
 }
 
 type remoteOllamaGenerator struct {
@@ -287,7 +503,7 @@ func generateOllama(
 	return output, nil
 }
 
-func (g *ollamaGenerator) waitForReady(ctx context.Context, done <-chan error) (ollamaTags, error) {
+func waitForOllamaReady(ctx context.Context, client *http.Client, endpoint string, done <-chan error) (ollamaTags, error) {
 	deadline := time.NewTimer(90 * time.Second)
 	defer deadline.Stop()
 	ticker := time.NewTicker(500 * time.Millisecond)
@@ -304,11 +520,11 @@ func (g *ollamaGenerator) waitForReady(ctx context.Context, done <-chan error) (
 		case <-deadline.C:
 			return ollamaTags{}, fmt.Errorf("Ollama did not become ready within 90 seconds")
 		case <-ticker.C:
-			request, err := http.NewRequestWithContext(ctx, http.MethodGet, g.endpoint+"/api/tags", nil)
+			request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"/api/tags", nil)
 			if err != nil {
 				return ollamaTags{}, fmt.Errorf("create Ollama health request: %w", err)
 			}
-			response, err := g.client.Do(request)
+			response, err := client.Do(request)
 			if err != nil {
 				continue
 			}
@@ -338,6 +554,38 @@ func stopProcess(command *exec.Cmd, done <-chan error) {
 		_ = command.Process.Kill()
 		<-done
 	}
+}
+
+func stopSSHTunnel(command *exec.Cmd, stdin io.Closer, done <-chan error) error {
+	var closeErr error
+	if err := stdin.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
+		closeErr = fmt.Errorf("close remote session input: %w", err)
+	}
+	select {
+	case processErr := <-done:
+		return errors.Join(closeErr, processErr)
+	case <-time.After(10 * time.Second):
+	}
+
+	var signalErr error
+	if err := command.Process.Signal(os.Interrupt); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		signalErr = fmt.Errorf("interrupt SSH process: %w", err)
+	}
+	select {
+	case processErr := <-done:
+		return errors.Join(closeErr, signalErr, processErr)
+	case <-time.After(5 * time.Second):
+	}
+
+	killErr := command.Process.Kill()
+	processErr := <-done
+	return errors.Join(
+		closeErr,
+		signalErr,
+		fmt.Errorf("SSH session did not stop after closing remote input"),
+		killErr,
+		processErr,
+	)
 }
 
 func wait(ctx context.Context, duration time.Duration) bool {

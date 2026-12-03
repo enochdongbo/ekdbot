@@ -124,8 +124,11 @@ random credentials for the two worker roles, configure them in Vercel's
 encrypted environment settings, and install the matching credential on each
 worker using a protected file (mode `0600`). Workers do not need `DATABASE_URL`.
 The intended placement is the agent worker on Spark and coding inference on
-Dongbo. The worker reaches Dongbo through a private, authenticated HTTPS model
-endpoint; this repository does not create that network route or proxy.
+Dongbo. The preferred Spark-to-Dongbo route is a private SSH tunnel with
+public-key authentication and strict host-key verification. The worker forwards
+only Spark loopback port `11435` to Dongbo loopback port `11434`; it does not
+expose Ollama or open a public service. The alternative authenticated HTTPS
+model endpoint remains supported when explicitly configured.
 
 On Spark, run the Go agent worker from a checkout of this repository:
 
@@ -133,25 +136,48 @@ On Spark, run the Go agent worker from a checkout of this repository:
 export EKDBOT_API_URL=https://ekdbot.ekddigital.com
 export EKDBOT_AGENT_WORKER_TOKEN_FILE=/path/to/protected/agent-token
 export EKDBOT_WORKER_ID=spark-agent
-export EKDBOT_OLLAMA_URL=https://your-private-dongbo-model-endpoint
-export EKDBOT_OLLAMA_API_TOKEN_FILE=/path/to/protected/dongbo-model-token
+export EKDBOT_OLLAMA_URL=ssh://dongbo@172.16.227.22
+export EKDBOT_OLLAMA_SSH_KEY_FILE=/home/ci2p/.ssh/ekdbot-ollama
+export EKDBOT_OLLAMA_SSH_KNOWN_HOSTS_FILE=/home/ci2p/.ssh/known_hosts-dongbo
+export EKDBOT_OLLAMA_LAUNCHER=/data/dongbo/bin/ekdbot-ollama-session.sh
 export EKDBOT_OLLAMA_MODEL=qwen3-coder:30b
 go run ./cmd/agent-worker
 ```
 
-The remote model endpoint must use a certificate trusted by Spark and enforce
-the configured bearer token. Keep it reachable only through the private
-network; do not expose Ollama directly or disable TLS verification. The worker
+Install a dedicated public key for the Spark worker on Dongbo and restrict it
+to the Ollama launcher and this one forwarding destination. For example, an
+`authorized_keys` entry can use
+`restrict,port-forwarding,permitopen="127.0.0.1:11434",command="/data/dongbo/bin/ekdbot-ollama-session.sh"`
+before the worker's public key. The key must not permit interactive shells,
+agent/X11 forwarding, or arbitrary port forwarding. Store the private key in a
+protected file with mode `0600`. The known-hosts file must contain Dongbo's
+verified host key for `172.16.227.22`; obtain and verify its fingerprint over
+a trusted channel rather than trusting an unverified `ssh-keyscan` result.
+Install the versioned session wrapper from this repository on Dongbo with
+`scp workers/dongbo/ollama-session.sh dongbo:/data/dongbo/bin/ekdbot-ollama-session.sh`
+and then `ssh dongbo 'chmod 700 /data/dongbo/bin/ekdbot-ollama-session.sh'`.
+
+The remote session launcher starts `/data/dongbo/bin/ollama-serve.sh` with
+`OLLAMA_KEEP_ALIVE=0`, remains attached to SSH stdin, and stops Ollama when SSH
+stdin reaches EOF. This binds model lifetime to each job and keeps the model
+unloaded between requests. The worker requires OpenSSH, rejects password
+authentication, validates the private key and known-hosts file, refuses a
+pre-existing listener on its forwarding port, and never falls back to another
+model. The remote launcher must keep Ollama bound to loopback and preserve its
+GPU 3 selection. Do not set `EKDBOT_OLLAMA_API_TOKEN` in SSH mode. To use the
+HTTPS alternative, set
+`EKDBOT_OLLAMA_URL` to a private HTTPS origin and configure
+`EKDBOT_OLLAMA_API_TOKEN_FILE` with a separate strong bearer token; the worker
 rejects remote HTTP and redirects. Stop any previous Dongbo agent-worker
 process before enabling this Spark worker so job placement is predictable.
 The Spark worker has no repository checkout or code-execution tools.
 
 For local development or the existing single-host mode, omit the model-token
-variable and keep `EKDBOT_OLLAMA_URL` on loopback. The worker then starts the
-configured `/data/dongbo/bin/ollama-serve.sh` only when a chat job arrives,
-requires the `qwen3-coder:30b` model to already be installed, and stops the
-service after responding. It refuses to use an already-listening unverified
-local Ollama process or pull a model from a registry.
+and SSH variables and keep `EKDBOT_OLLAMA_URL` on loopback. The worker then
+starts the configured `/data/dongbo/bin/ollama-serve.sh` only when a chat job
+arrives, requires the `qwen3-coder:30b` model to already be installed, and
+stops the service after responding. It refuses to use an already-listening
+unverified local Ollama process or pull a model from a registry.
 
 The workspace's **Background work** tab creates durable assistant requests in
 the chat queue and shows queued/running/completed/failed status with the

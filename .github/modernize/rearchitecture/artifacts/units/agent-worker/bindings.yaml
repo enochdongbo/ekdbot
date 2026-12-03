@@ -8,10 +8,16 @@ bindings:
     notes: "Runs until context cancellation or an unrecoverable startup error."
   - type: convention
     name: "Ollama inference API"
-    source_loc: internal/worker/agent.go:236
-    target: "POST /api/chat on loopback or authenticated remote HTTPS"
+    source_loc: internal/worker/agent.go:169
+    target: "POST /api/chat on loopback, through the pinned SSH tunnel, or on authenticated remote HTTPS"
     must_appear_in_target: true
-    notes: "Loopback mode starts the explicit launcher and verifies the installed model; remote mode requires HTTPS and a strong bearer token, refuses redirects, and never pulls a model."
+    notes: "Loopback mode starts the explicit launcher; SSH mode requires a private IPv4 host, strict known-host verification, a protected key file, and fixed loopback forwarding; HTTPS mode requires a strong bearer token. All modes verify the installed model and never pull from a registry."
+  - type: convention
+    name: "Dongbo SSH session launcher"
+    source_loc: workers/dongbo/ollama-session.sh:1
+    target: "The restricted SSH forced command used for one inference session"
+    must_appear_in_target: true
+    notes: "Starts the existing GPU-pinned Ollama launcher, exports OLLAMA_KEEP_ALIVE=0, and stops the server when the SSH client's stdin closes."
 runtime_config:
   - key: "EKDBOT_AGENT_WORKER_TOKEN or EKDBOT_AGENT_WORKER_TOKEN_FILE"
     source_loc: cmd/agent-worker/main.go:24
@@ -28,12 +34,24 @@ runtime_config:
   - key: "EKDBOT_WORKER_ID, EKDBOT_OLLAMA_MODEL, EKDBOT_OLLAMA_URL, EKDBOT_OLLAMA_LAUNCHER"
     source_loc: cmd/agent-worker/main.go:45
     source: env
-    default_value: "spark-agent; qwen3-coder:30b; http://127.0.0.1:11434; /data/dongbo/bin/ollama-serve.sh"
+    default_value: "spark-agent; qwen3-coder:30b; http://127.0.0.1:11434; loopback launcher /data/dongbo/bin/ollama-serve.sh or SSH session launcher /data/dongbo/bin/ekdbot-ollama-session.sh"
     must_appear_in_target: true
-    notes: "Controls worker identity, model, and inference endpoint; set a private authenticated HTTPS URL on Spark."
+    notes: "Controls worker identity, model, and inference endpoint; SSH mode uses ssh://user@private-ip and the configured launcher."
+  - key: "EKDBOT_OLLAMA_SSH_KEY_FILE"
+    source_loc: cmd/agent-worker/main.go:50
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Required for SSH mode; absolute path to a private key protected with mode 0600 or stricter."
+  - key: "EKDBOT_OLLAMA_SSH_KNOWN_HOSTS_FILE"
+    source_loc: cmd/agent-worker/main.go:51
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Required for SSH mode; non-empty known-hosts file containing the independently verified Dongbo host key."
   - key: "EKDBOT_OLLAMA_API_TOKEN or EKDBOT_OLLAMA_API_TOKEN_FILE"
     source_loc: cmd/agent-worker/main.go:31
     source: env
     default_value: ""
     must_appear_in_target: true
-    notes: "Required with remote HTTPS inference; store the bearer credential in a protected file."
+    notes: "Required only with remote HTTPS inference; SSH and loopback modes reject a configured model token. Store HTTPS bearer credentials in a protected file."

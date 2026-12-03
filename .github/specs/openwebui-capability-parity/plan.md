@@ -4,7 +4,7 @@
 
 ## Summary
 
-Deliver the 27 requirements in ordered, independently testable milestones by extending EKDBot's existing Go API, PostgreSQL persistence, SvelteKit SPA, a Spark-hosted agent queue worker that calls the Dongbo coding model through authenticated private HTTPS, and the Spark speech worker. Preserve the current runtime and API contracts unless an explicitly versioned additive endpoint is needed. The first release milestone makes chat and voice usable; later milestones add files and knowledge, research, reusable agents/tools, bounded automation and execution, collaboration, and administration.
+Deliver the 27 requirements in ordered, independently testable milestones by extending EKDBot's existing Go API, PostgreSQL persistence, SvelteKit SPA, a Spark-hosted agent queue worker that calls the Dongbo coding model through a private host-key-pinned SSH tunnel (or explicitly configured authenticated HTTPS), and the Spark speech worker. Preserve the current runtime and API contracts unless an explicitly versioned additive endpoint is needed. The first release milestone makes chat and voice usable; later milestones add files and knowledge, research, reusable agents/tools, bounded automation and execution, collaboration, and administration.
 
 The target is functional parity with the documented workspace capabilities, not a port of Open WebUI source or branding. Only publicly documented capabilities and interaction patterns inform the design. Keep Titan excluded; route inference only to the verified local Dongbo and Spark workers. Keep all other providers disabled until an administrator explicitly configures and verifies them. No hosted provider or storage service may receive private data by default.
 
@@ -12,7 +12,7 @@ The target is functional parity with the documented workspace capabilities, not 
 
 | Area | Verified/current baseline | Planned outcome |
 |---|---|---|
-| Chat | Go REST endpoints persist conversations/messages and queue work; browser shows chat and polls worker status. Existing worker defaults to loopback Ollama on Dongbo; the agent now supports an explicitly configured authenticated HTTPS model endpoint for Spark placement. | Verify the private Spark-to-Dongbo route and authenticated model endpoint before enabling Spark placement; then add full conversation lifecycle, model selection/comparison, progressive output, cancellation, queued follow-ups, search and organization. |
+| Chat | Go REST endpoints persist conversations/messages and queue work; browser shows chat and polls worker status. The worker supports loopback Ollama, authenticated HTTPS, and an explicitly configured SSH tunnel for Spark placement. | Verify the private Spark-to-Dongbo route and model endpoint before enabling Spark placement; then add full conversation lifecycle, model selection/comparison, progressive output, cancellation, queued follow-ups, search and organization. |
 | Voice | Browser uploads one recording of at most 30 seconds; Spark transcribes local WAV with CUDA/Whisper. | Ordered, bounded chunks for up to 30 minutes, incremental transcript, finish/cancel, retries without duplicates, prompt audio cleanup. |
 | Streaming voice draft | Migration 007 and Go voice types/store are uncommitted drafts; handlers/worker routes are not wired and migration state is unknown. | Reconcile the draft against the migration ledger and a disposable test database before activation; never assume it has been applied. |
 | Identity | Owner-only magic-link session plus scoped worker/API bearer credentials. | Multi-user/group roles and resource-level authorization, introduced without weakening existing sessions. |
@@ -21,7 +21,7 @@ The target is functional parity with the documented workspace capabilities, not 
 ### Delivery and safety gates
 
 - Keep the Go/SvelteKit/PostgreSQL architecture. Do not copy Open WebUI code, distinctive expression, or branding.
-- Do not enable Titan, public/hosted remote inference, TTS, image/video providers, web access, or extensions as silent defaults. Cross-host inference is limited to the selected Dongbo model over an explicitly configured private authenticated TLS endpoint.
+- Do not enable Titan, public/hosted remote inference, TTS, image/video providers, web access, or extensions as silent defaults. Cross-host inference is limited to the selected Dongbo model over an explicitly configured private authenticated encrypted route (pinned SSH tunnel or authenticated TLS).
 - Require authenticated, tenant-scoped authorization and audit events for private data and privileged actions.
 - All model/worker queues, uploads, transcripts, stored files, scheduled work, and workspaces need explicit size, time, concurrency, and retention limits.
 - The current agent queue accepts at most eight pending or running jobs per tenant; capacity failures must be explicit, not silently dropped or auto-retried.
@@ -33,7 +33,7 @@ The target is functional parity with the documented workspace capabilities, not 
 ## Technical Context
 
 - **Language/Version**: Go 1.27; TypeScript 6 and Svelte 5; Python 3 for Spark worker (exact supported minor still needs pinning).
-- **Primary Dependencies**: `pgx` with handwritten SQL migrations; SvelteKit static SPA; Ollama-compatible API on Dongbo; authenticated HTTPS from the Spark agent worker; local Whisper/CUDA on Spark.
+- **Primary Dependencies**: `pgx` with handwritten SQL migrations; SvelteKit static SPA; Ollama-compatible API on Dongbo; pinned SSH tunnel or authenticated HTTPS from the Spark agent worker; local Whisper/CUDA on Spark.
 - **Storage**: PostgreSQL 14+ for transactional data. File/object storage is a design gate; no persistent local filesystem on the Vercel API runtime.
 - **Testing**: Go `testing`/`httptest`, real isolated PostgreSQL integration tests, Python `unittest`, Playwright browser E2E, and bounded hardware smoke tests for the two verified workers.
 - **Target Platform**: Existing Go API deployment, PostgreSQL on the user's controlled infrastructure, and separately run Dongbo/Spark workers.
@@ -107,7 +107,7 @@ Tasks:
 #### Step 3.2: Add progressive chat, model selection, and responsive UX
 - **Requirements**: REQ-002, REQ-003, REQ-004, REQ-005, REQ-026
 - **Design inputs**: `browser-workspace` and `agent-worker` behavior/bindings, current polling flow
-- **Description**: Let the configured Spark agent worker call the selected Dongbo model over a private authenticated TLS endpoint and stream partial output through a bounded, durable worker/API contract. The current background-work view uses the existing durable chat queue and must clearly state that it cannot execute commands or change files. Prefer short authenticated polling of persisted deltas compatible with the existing Vercel/API and separate-worker topology; verify cadence and database load before selecting intervals. Support cancel and queued follow-ups; show unavailable/degraded states instead of hanging.
+- **Description**: Let the configured Spark agent worker call the selected Dongbo model over a private authenticated encrypted route (host-key-pinned SSH tunnel or explicitly configured authenticated TLS) and stream partial output through a bounded, durable worker/API contract. The current background-work view uses the existing durable chat queue and must clearly state that it cannot execute commands or change files. Prefer short authenticated polling of persisted deltas compatible with the existing Vercel/API and separate-worker topology; verify cadence and database load before selecting intervals. Support cancel and queued follow-ups; show unavailable/degraded states instead of hanging.
 
 Tasks:
 - [ ] T012 [US1] [Plan:3.2] Extend the worker job contract and persistence for ordered partial output, cancellation, and queued follow-up messages in `internal/chat/`, `internal/store/chat.go`, `internal/httpapi/worker.go`, and `internal/worker/agent.go`.
@@ -333,7 +333,7 @@ Environment observed while planning: Docker unavailable; Node.js 25.8.0 availabl
 | Dependency/boundary | Test strategy |
 |---|---|
 | PostgreSQL | Real disposable PostgreSQL for migrations, repositories, idempotency, ACLs, leases, and cleanup. Use Docker Compose where available or a verified local test DB; never production/Vercel. |
-| Dongbo/Ollama | Stub local and authenticated-HTTPS HTTP contracts in routine tests. Do not pull models, load large weights, or call a live remote model in routine tests. Hardware smoke tests must verify the private route and selected model and never fall back to Titan or a hosted model. |
+| Dongbo/Ollama | Stub local, pinned-SSH command/forwarding, and authenticated-HTTPS contracts in routine tests. Do not pull models, load large weights, or call a live remote model in routine tests. Hardware smoke tests must verify the private route and selected model and never fall back to Titan or a hosted model. |
 | Spark/Whisper/CUDA | Keep WAV parsing, chunking, request, and failure tests synthetic and model-free. Run CUDA/model checks only on Spark in a bounded hardware validation window; preserve cleanup of tensors and CUDA cache. |
 | EKDSend/email | Stub in unit and E2E tests; never send live mail. |
 | Web research/media/extensions | Disabled or deterministic local stubs by default. Test URL policy and adapter failures without uncontrolled network access. |

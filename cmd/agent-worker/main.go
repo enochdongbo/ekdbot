@@ -36,18 +36,28 @@ func run() error {
 	if apiURL == "" {
 		apiURL = "https://ekdbot.ekddigital.com"
 	}
+	ollamaURL := envOrDefault("EKDBOT_OLLAMA_URL", "http://127.0.0.1:11434")
+	ollamaLauncher := strings.TrimSpace(os.Getenv("EKDBOT_OLLAMA_LAUNCHER"))
+	if ollamaLauncher == "" {
+		ollamaLauncher = "/data/dongbo/bin/ollama-serve.sh"
+		if strings.HasPrefix(ollamaURL, "ssh://") {
+			ollamaLauncher = "/data/dongbo/bin/ekdbot-ollama-session.sh"
+		}
+	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return worker.RunAgent(ctx, worker.AgentConfig{
-		APIBaseURL:   apiURL,
-		Token:        token,
-		WorkerID:     envOrDefault("EKDBOT_WORKER_ID", "spark-agent"),
-		Model:        envOrDefault("EKDBOT_OLLAMA_MODEL", "qwen3-coder:30b"),
-		OllamaURL:    envOrDefault("EKDBOT_OLLAMA_URL", "http://127.0.0.1:11434"),
-		OllamaToken:  modelToken,
-		OllamaLaunch: envOrDefault("EKDBOT_OLLAMA_LAUNCHER", "/data/dongbo/bin/ollama-serve.sh"),
-		Logger:       logger,
+		APIBaseURL:              apiURL,
+		Token:                   token,
+		WorkerID:                envOrDefault("EKDBOT_WORKER_ID", "spark-agent"),
+		Model:                   envOrDefault("EKDBOT_OLLAMA_MODEL", "qwen3-coder:30b"),
+		OllamaURL:               ollamaURL,
+		OllamaToken:             modelToken,
+		OllamaLaunch:            ollamaLauncher,
+		OllamaSSHKeyFile:        strings.TrimSpace(os.Getenv("EKDBOT_OLLAMA_SSH_KEY_FILE")),
+		OllamaSSHKnownHostsFile: strings.TrimSpace(os.Getenv("EKDBOT_OLLAMA_SSH_KNOWN_HOSTS_FILE")),
+		Logger:                  logger,
 	})
 }
 

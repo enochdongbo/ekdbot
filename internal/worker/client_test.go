@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -74,8 +77,114 @@ func TestRemoteOllamaGeneratorRequiresAuthenticatedHTTPS(t *testing.T) {
 	if _, err := newRemoteOllamaGenerator("https://dongbo.example.test", "short", "qwen3-coder:30b"); err == nil {
 		t.Fatal("generator accepted a short bearer token")
 	}
-	if _, err := newConfiguredOllamaGenerator("http://127.0.0.1:11434", token, "/tmp/ollama", "qwen3-coder:30b"); err == nil {
+	if _, err := newConfiguredOllamaGenerator("http://127.0.0.1:11434", token, "/tmp/ollama", "qwen3-coder:30b", "", ""); err == nil {
 		t.Fatal("local inference accepted a remote bearer token")
+	}
+}
+
+func TestSSHTunnelOllamaGeneratorRequiresPinnedHostAndForwardsOnlyLoopbackOllama(t *testing.T) {
+	keyFile, knownHostsFile := createSSHTestFiles(t)
+	generator, err := newConfiguredOllamaGenerator(
+		"ssh://dongbo@172.16.227.22",
+		"",
+		"/data/dongbo/bin/ekdbot-ollama-session.sh",
+		"qwen3-coder:30b",
+		keyFile,
+		knownHostsFile,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tunnel, ok := generator.(*sshTunnelOllamaGenerator)
+	if !ok {
+		t.Fatalf("generator type = %T, want SSH tunnel", generator)
+	}
+	args := strings.Join(tunnel.sshArgs(), " ")
+	for _, required := range []string{
+		"StrictHostKeyChecking=yes",
+		"GlobalKnownHostsFile=/dev/null",
+		"UserKnownHostsFile=" + knownHostsFile,
+		"IdentitiesOnly=yes",
+		"PasswordAuthentication=no",
+		"ForwardAgent=no",
+		"PermitLocalCommand=no",
+		"RequestTTY=no",
+		"ExitOnForwardFailure=yes",
+		"-p 22",
+		"-L " + ollamaSSHTunnelForward,
+		"dongbo@172.16.227.22",
+		"OLLAMA_KEEP_ALIVE=0 /data/dongbo/bin/ekdbot-ollama-session.sh",
+		"/data/dongbo/bin/ekdbot-ollama-session.sh",
+	} {
+		if !strings.Contains(args, required) {
+			t.Errorf("SSH args %q do not contain %q", args, required)
+		}
+	}
+	for _, forbidden := range []string{"StrictHostKeyChecking=no", "0.0.0.0", "GatewayPorts"} {
+		if strings.Contains(args, forbidden) {
+			t.Errorf("SSH args unexpectedly contain %q: %s", forbidden, args)
+		}
+	}
+}
+
+func TestSSHTunnelOllamaGeneratorRejectsUnsafeConfiguration(t *testing.T) {
+	keyFile, knownHostsFile := createSSHTestFiles(t)
+	for _, endpoint := range []string{
+		"ssh://dongbo@8.8.8.8",
+		"ssh://dongbo:password@172.16.227.22",
+		"ssh://dongbo@example.test",
+		"ssh://dongbo@172.16.227.22:2222",
+		"ssh://dongbo@172.16.227.22?ProxyCommand=unsafe",
+	} {
+		if _, err := newConfiguredOllamaGenerator(endpoint, "", "/data/dongbo/bin/ekdbot-ollama-session.sh", "qwen3-coder:30b", keyFile, knownHostsFile); err == nil {
+			t.Errorf("generator accepted unsafe SSH endpoint %q", endpoint)
+		}
+	}
+	if _, err := newConfiguredOllamaGenerator("ssh://dongbo@172.16.227.22", "unexpected-token", "/data/dongbo/bin/ekdbot-ollama-session.sh", "qwen3-coder:30b", keyFile, knownHostsFile); err == nil {
+		t.Fatal("SSH tunnel accepted an unused model bearer token")
+	}
+	if _, err := newConfiguredOllamaGenerator("ssh://dongbo@172.16.227.22", "", "/data/dongbo/bin/ekdbot-ollama-session.sh;id", "qwen3-coder:30b", keyFile, knownHostsFile); err == nil {
+		t.Fatal("SSH tunnel accepted a launcher containing shell syntax")
+	}
+
+	if err := os.Chmod(keyFile, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newConfiguredOllamaGenerator("ssh://dongbo@172.16.227.22", "", "/data/dongbo/bin/ekdbot-ollama-session.sh", "qwen3-coder:30b", keyFile, knownHostsFile); err == nil {
+		t.Fatal("SSH tunnel accepted a private key readable by other users")
+	}
+}
+
+func createSSHTestFiles(t *testing.T) (string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	keyFile := filepath.Join(dir, "id_ed25519")
+	knownHostsFile := filepath.Join(dir, "known_hosts")
+	if err := os.WriteFile(keyFile, []byte("test private key"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(knownHostsFile, []byte("172.16.227.22 ssh-ed25519 AAAATEST\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return keyFile, knownHostsFile
+}
+
+func TestStopSSHTunnelClosesRemoteSessionInput(t *testing.T) {
+	command := exec.Command("sh", "-c", "cat >/dev/null")
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		defer close(done)
+		done <- command.Wait()
+	}()
+	if err := stopSSHTunnel(command, stdin, done); err != nil {
+		t.Fatalf("stopSSHTunnel() = %v", err)
 	}
 }
 
