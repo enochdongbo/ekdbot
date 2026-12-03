@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: EKDBot Control Plane API
   version: 1.0.0
-  description: Single-owner task API with EKDSend magic-link authentication.
+  description: Single-owner chat and task API with authenticated local model workers.
 servers:
   - url: https://ekdbot.ekddigital.com
   - url: http://127.0.0.1:8080
@@ -222,6 +222,270 @@ paths:
           $ref: "#/components/responses/Problem"
         "500":
           $ref: "#/components/responses/Problem"
+  /v1/chat/messages:
+    post:
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      summary: Create a text or voice message and queue local processing
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChatMessage"
+      responses:
+        "201":
+          description: Message queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessageResponse"
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessageResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/chat/conversations:
+    get:
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      summary: List conversations using bounded cursor pagination
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - in: query
+          name: cursor
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Conversation page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+  /v1/chat/conversations/{id}:
+    get:
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      summary: Get a conversation
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversation]
+                properties:
+                  conversation:
+                    $ref: "#/components/schemas/ChatConversation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+  /v1/chat/conversations/{id}/messages:
+    get:
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      summary: List messages in a conversation
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - in: query
+          name: cursor
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Message page ordered oldest to newest
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessagePage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+  /v1/worker/{kind}/jobs/claim:
+    post:
+      security:
+        - workerBearer: []
+      summary: Claim one job for a worker's role
+      parameters:
+        - in: path
+          name: kind
+          required: true
+          schema:
+            type: string
+            enum: [agent, speech]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkerClaim"
+      responses:
+        "200":
+          description: Claimed job
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job:
+                    $ref: "#/components/schemas/WorkerJob"
+        "204":
+          description: No job is currently available
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/worker/{kind}/jobs/{id}/complete:
+    post:
+      security:
+        - workerBearer: []
+      summary: Submit a generated response or speech transcription
+      parameters:
+        - in: path
+          name: kind
+          required: true
+          schema:
+            type: string
+            enum: [agent, speech]
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkerComplete"
+      responses:
+        "204":
+          description: Job result stored
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/worker/{kind}/jobs/{id}/fail:
+    post:
+      security:
+        - workerBearer: []
+      summary: Report a bounded, non-sensitive worker failure code
+      parameters:
+        - in: path
+          name: kind
+          required: true
+          schema:
+            type: string
+            enum: [agent, speech]
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkerFailure"
+      responses:
+        "204":
+          description: Failure recorded or retry queued
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     bearerAuth:
@@ -231,6 +495,9 @@ components:
       type: apiKey
       in: cookie
       name: ekdbot_session
+    workerBearer:
+      type: http
+      scheme: bearer
   schemas:
     Session:
       type: object
@@ -277,6 +544,159 @@ components:
       properties:
         task:
           $ref: "#/components/schemas/Task"
+    CreateChatMessage:
+      type: object
+      additionalProperties: false
+      oneOf:
+        - required: [content]
+          not:
+            required: [audio_base64]
+        - required: [audio_base64]
+          not:
+            required: [content]
+      properties:
+        conversation_id:
+          type: string
+          format: uuid
+        content:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        audio_base64:
+          type: string
+          maxLength: 2796204
+          contentEncoding: base64
+          description: PCM WAV audio up to 2 MiB. Supply this or content, not both.
+    ChatConversation:
+      type: object
+      required: [id, title, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ChatMessage:
+      type: object
+      required: [id, conversation_id, role, content, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        status:
+          type: string
+          enum: [pending, leased, completed, failed]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ChatMessageResponse:
+      type: object
+      required: [conversation, message]
+      properties:
+        conversation:
+          $ref: "#/components/schemas/ChatConversation"
+        message:
+          $ref: "#/components/schemas/ChatMessage"
+    ChatConversationPage:
+      type: object
+      required: [conversations, next_cursor]
+      properties:
+        conversations:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatConversation"
+        next_cursor:
+          type: string
+    ChatMessagePage:
+      type: object
+      required: [messages, next_cursor]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        next_cursor:
+          type: string
+    WorkerClaim:
+      type: object
+      additionalProperties: false
+      required: [worker_id]
+      properties:
+        worker_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    WorkerComplete:
+      type: object
+      additionalProperties: false
+      required: [worker_id, output]
+      properties:
+        worker_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        output:
+          type: string
+          minLength: 1
+          maxLength: 20000
+    WorkerFailure:
+      type: object
+      additionalProperties: false
+      required: [worker_id, code]
+      properties:
+        worker_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+    WorkerJob:
+      type: object
+      required: [id, conversation_id, kind]
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [agent, speech]
+        messages:
+          type: array
+          items:
+            type: object
+            required: [role, content]
+            properties:
+              role:
+                type: string
+                enum: [user, assistant]
+              content:
+                type: string
+        audio:
+          type: string
+          maxLength: 2796204
+          contentEncoding: base64
     Problem:
       type: object
       required: [type, title, status, detail, instance, request_id]

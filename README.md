@@ -6,9 +6,13 @@ validation, and HTTP APIs. SvelteKit and Tailwind provide the browser
 experience; the built static assets are embedded and served by Go. This is a
 separate project from AskOrAct.
 
-The current slice supports EKDSend magic-link sign-in and pending task
-creation/listing. It does not execute tasks, invoke models, stream agent
-responses, or connect to EKD Assets, calendars, or mailboxes.
+The current slice supports EKDSend magic-link sign-in, a persisted text/voice
+chat workspace, and the original pending task inbox. The source includes
+authenticated outbound workers intended to route coding replies to Dongbo's
+local Qwen3-Coder model and voice transcription to Spark's local Whisper model.
+Worker services and credentials must be provisioned separately. Chat workers
+do not receive database credentials, workspace files, shell access, or tool
+execution permissions.
 
 ## Architecture and conventions
 
@@ -45,6 +49,8 @@ repository or in `.env.example`.
 | `EKDSEND_API_URL` | No | EKDSend API base URL; defaults to `https://es.ekddigital.com/api/v1`. |
 | `EKDBOT_PUBLIC_URL` | No | Public origin used in email links; defaults to `https://ekdbot.ekddigital.com`. |
 | `EKDBOT_API_TOKEN` | No | Optional machine-to-machine bearer token (at least 32 bytes). |
+| `EKDBOT_AGENT_WORKER_TOKEN` | For Dongbo worker | Dedicated bearer credential for the coding worker (at least 32 bytes). |
+| `EKDBOT_SPEECH_WORKER_TOKEN` | For Spark worker | Dedicated bearer credential for the speech worker (at least 32 bytes). |
 | `EKDBOT_TENANT_ID` | No | Server-assigned tenant ID; defaults to `owner`. |
 | `EKDBOT_ACTOR_ID` | No | Server-assigned actor ID; defaults to `owner`. |
 | `PORT` | Platform | Vercel-provided listening port. |
@@ -104,6 +110,52 @@ Migration `005_create_auth_sessions.sql` adds the one-time magic-link and
 session tables. PostgreSQL remains on the personal VPS; set Vercel's
 `DATABASE_URL` to that VPS database. Migrations are not run by deployment or
 application startup and must be applied explicitly with the commands above.
+Migration `006_create_chat.sql` adds chat conversations, messages, and the
+worker queue. It stores voice audio as a bounded WAV payload until
+transcription completes; expired unclaimed audio is cleared the next time a
+chat or worker queue request runs. Applying this migration to the production
+database is a separate, explicit operation.
+
+## Local model workers
+
+The workers make outbound HTTPS requests to the control plane; neither model
+host exposes Ollama, SSH, PostgreSQL, or a worker API publicly. Use different
+random credentials for the two worker roles, configure them in Vercel's
+encrypted environment settings, and install the matching credential on each
+worker using a protected file (mode `0600`). Workers do not need `DATABASE_URL`.
+
+On Dongbo, run the Go agent worker from a checkout of this repository:
+
+```sh
+export EKDBOT_API_URL=https://ekdbot.ekddigital.com
+export EKDBOT_AGENT_WORKER_TOKEN_FILE=/path/to/protected/agent-token
+go run ./cmd/agent-worker
+```
+
+The worker polls while idle, starts the configured loopback-only
+`/data/dongbo/bin/ollama-serve.sh` only when a chat job arrives, requires the
+local `qwen3-coder:30b` tag to already be installed, then stops the service
+after responding. The launcher pins inference to Dongbo GPU 3. The worker has
+no repository checkout or code-execution tools.
+
+On Spark, run the speech worker with the existing `baidu-unlimited-ocr`
+environment, which has CUDA-enabled PyTorch/Transformers and the downloaded
+Whisper Base weights:
+
+```sh
+export EKDBOT_API_URL=https://ekdbot.ekddigital.com
+export EKDBOT_SPEECH_WORKER_TOKEN_FILE=/path/to/protected/speech-token
+conda run -n baidu-unlimited-ocr python workers/spark/voice_worker.py
+```
+
+Whisper loads only when a voice job arrives, accepts at most 30 seconds of
+16-bit PCM audio, and releases GPU model and tensor references after
+transcription. The worker fails clearly if Spark CUDA or the local model is
+unavailable; it does not download weights or fall back to a cloud API or CPU
+inference. The web client sends at most 30 seconds of mono PCM WAV audio.
+Spoken assistant responses (Kokoro) are not enabled in this slice. Workers
+process one job at a time, and the model weights stay on their existing hosts
+rather than being copied into the app or deployment.
 
 ## API v1
 
@@ -116,12 +168,21 @@ application startup and must be applied explicitly with the commands above.
 - `POST /v1/tasks` — create a pending task; requires `Idempotency-Key`.
 - `GET /v1/tasks?limit=25&cursor=...` — list tasks for the configured tenant.
 - `GET /v1/tasks/{id}` — retrieve one task for the configured tenant.
+- `POST /v1/chat/messages` — create an idempotent text or voice message.
+- `GET /v1/chat/conversations?limit=25&cursor=...` — list conversations.
+- `GET /v1/chat/conversations/{id}` — retrieve a conversation.
+- `GET /v1/chat/conversations/{id}/messages?limit=100&cursor=...` — list messages.
+- `POST /v1/worker/{agent|speech}/jobs/claim` — claim one role-scoped job.
+- `POST /v1/worker/{agent|speech}/jobs/{id}/complete` — store a reply or transcript.
+- `POST /v1/worker/{agent|speech}/jobs/{id}/fail` — report a bounded failure code.
 
 Browser task requests use an HttpOnly, SameSite=Lax session cookie. API clients
 may use the optional bearer token. Task pagination is bounded and ordered by
 `created_at` and `id`; reusing an idempotency key with different content
 returns `409 Conflict`. See [api/openapi.yaml](api/openapi.yaml) for the API
-contract.
+contract. The chat workspace polls persisted message status; inference and
+transcription run on their assigned local workers. Streaming, spoken replies,
+workspace edits, and shell/test execution are not enabled yet.
 
 ## Validation
 

@@ -1,0 +1,55 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	"ekdbot/control-plane/internal/config"
+	"ekdbot/control-plane/internal/worker"
+)
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("EKDBot agent worker stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	token, err := config.ReadOptionalSecret("EKDBOT_AGENT_WORKER_TOKEN", "EKDBOT_AGENT_WORKER_TOKEN_FILE")
+	if err != nil {
+		return err
+	}
+	if len(token) < 32 {
+		return errors.New("EKDBOT_AGENT_WORKER_TOKEN or its protected file is required and must contain at least 32 bytes")
+	}
+	apiURL := strings.TrimSpace(os.Getenv("EKDBOT_API_URL"))
+	if apiURL == "" {
+		apiURL = "https://ekdbot.ekddigital.com"
+	}
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return worker.RunAgent(ctx, worker.AgentConfig{
+		APIBaseURL:   apiURL,
+		Token:        token,
+		WorkerID:     envOrDefault("EKDBOT_WORKER_ID", "dongbo-gpu3"),
+		Model:        envOrDefault("EKDBOT_OLLAMA_MODEL", "qwen3-coder:30b"),
+		OllamaURL:    envOrDefault("EKDBOT_OLLAMA_URL", "http://127.0.0.1:11434"),
+		OllamaLaunch: envOrDefault("EKDBOT_OLLAMA_LAUNCHER", "/data/dongbo/bin/ollama-serve.sh"),
+		Logger:       logger,
+	})
+}
+
+func envOrDefault(name, fallback string) string {
+	value := strings.TrimSpace(os.Getenv(name))
+	if value == "" {
+		return fallback
+	}
+	return value
+}

@@ -39,7 +39,7 @@
 
 <svelte:head>
   <title>EKDBot Control Plane</title>
-  <meta name="description" content="A secure task inbox for the EKDBot control plane." />
+  <meta name="description" content="A secure local-model chat workspace and task inbox for EKDBot." />
 </svelte:head>
 
 {#if mode === "checking"}

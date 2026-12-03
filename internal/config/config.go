@@ -14,16 +14,18 @@ import (
 )
 
 type Config struct {
-	ListenAddr  string
-	DatabaseURL string
-	APIToken    string
-	TenantID    string
-	ActorID     string
-	OwnerEmail  string
-	PublicURL   string
-	EmailAPIKey string
-	EmailAPIURL string
-	EmailFrom   string
+	ListenAddr        string
+	DatabaseURL       string
+	APIToken          string
+	AgentWorkerToken  string
+	SpeechWorkerToken string
+	TenantID          string
+	ActorID           string
+	OwnerEmail        string
+	PublicURL         string
+	EmailAPIKey       string
+	EmailAPIURL       string
+	EmailFrom         string
 }
 
 func LoadLocalEnv() error {
@@ -39,12 +41,26 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	apiToken, err := optionalSecret("EKDBOT_API_TOKEN", "EKDBOT_API_TOKEN_FILE")
+	apiToken, err := ReadOptionalSecret("EKDBOT_API_TOKEN", "EKDBOT_API_TOKEN_FILE")
 	if err != nil {
 		return Config{}, err
 	}
 	if apiToken != "" && len(apiToken) < 32 {
 		return Config{}, fmt.Errorf("EKDBOT_API_TOKEN or its credential file must contain at least 32 bytes")
+	}
+	agentWorkerToken, err := ReadOptionalSecret("EKDBOT_AGENT_WORKER_TOKEN", "EKDBOT_AGENT_WORKER_TOKEN_FILE")
+	if err != nil {
+		return Config{}, err
+	}
+	if agentWorkerToken != "" && len(agentWorkerToken) < 32 {
+		return Config{}, fmt.Errorf("EKDBOT_AGENT_WORKER_TOKEN or its credential file must contain at least 32 bytes")
+	}
+	speechWorkerToken, err := ReadOptionalSecret("EKDBOT_SPEECH_WORKER_TOKEN", "EKDBOT_SPEECH_WORKER_TOKEN_FILE")
+	if err != nil {
+		return Config{}, err
+	}
+	if speechWorkerToken != "" && len(speechWorkerToken) < 32 {
+		return Config{}, fmt.Errorf("EKDBOT_SPEECH_WORKER_TOKEN or its credential file must contain at least 32 bytes")
 	}
 
 	tenantID, err := configuredIdentifier("EKDBOT_TENANT_ID", "owner")
@@ -89,16 +105,18 @@ func Load() (Config, error) {
 	}
 
 	return Config{
-		ListenAddr:  listenAddr,
-		DatabaseURL: databaseURL,
-		APIToken:    apiToken,
-		TenantID:    tenantID,
-		ActorID:     actorID,
-		OwnerEmail:  ownerEmail,
-		PublicURL:   publicURL,
-		EmailAPIKey: emailAPIKey,
-		EmailAPIURL: emailAPIURL,
-		EmailFrom:   emailFrom,
+		ListenAddr:        listenAddr,
+		DatabaseURL:       databaseURL,
+		APIToken:          apiToken,
+		AgentWorkerToken:  agentWorkerToken,
+		SpeechWorkerToken: speechWorkerToken,
+		TenantID:          tenantID,
+		ActorID:           actorID,
+		OwnerEmail:        ownerEmail,
+		PublicURL:         publicURL,
+		EmailAPIKey:       emailAPIKey,
+		EmailAPIURL:       emailAPIURL,
+		EmailFrom:         emailFrom,
 	}, nil
 }
 
@@ -133,7 +151,7 @@ func ReadDatabaseURL() (string, error) {
 	return value, nil
 }
 
-func optionalSecret(environmentVariable, fileVariable string) (string, error) {
+func ReadOptionalSecret(environmentVariable, fileVariable string) (string, error) {
 	value := strings.TrimSpace(os.Getenv(environmentVariable))
 	if value != "" {
 		return value, nil

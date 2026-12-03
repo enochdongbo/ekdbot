@@ -1,4 +1,14 @@
-import type { CreateTaskInput, Session, Task, TaskPage } from "./types";
+import type {
+  ChatConversation,
+  ChatConversationPage,
+  ChatMessage,
+  ChatMessagePage,
+  CreateChatMessageInput,
+  CreateTaskInput,
+  Session,
+  Task,
+  TaskPage
+} from "./types";
 
 export const DEFAULT_TASK_PAGE_SIZE = 25;
 
@@ -88,8 +98,88 @@ export async function createTask(input: CreateTaskInput, idempotencyKey: string)
   return result.task;
 }
 
+export async function listChatConversations(cursor = ""): Promise<ChatConversationPage> {
+  const query = new URLSearchParams({ limit: String(DEFAULT_TASK_PAGE_SIZE) });
+  if (cursor) query.set("cursor", cursor);
+  const result: unknown = await (await request(`/v1/chat/conversations?${query}`)).json();
+  if (!isRecord(result) || !Array.isArray(result.conversations) || !result.conversations.every(isChatConversation)) {
+    throw new Error("The server returned an invalid conversation list.");
+  }
+  if (result.next_cursor !== undefined && typeof result.next_cursor !== "string") {
+    throw new Error("The server returned an invalid conversation cursor.");
+  }
+  return {
+    conversations: result.conversations,
+    ...(typeof result.next_cursor === "string" ? { next_cursor: result.next_cursor } : {})
+  };
+}
+
+export async function listChatMessages(conversationID: string, cursor = ""): Promise<ChatMessagePage> {
+  const query = new URLSearchParams({ limit: "100" });
+  if (cursor) query.set("cursor", cursor);
+  const result: unknown = await (
+    await request(`/v1/chat/conversations/${encodeURIComponent(conversationID)}/messages?${query}`)
+  ).json();
+  if (!isRecord(result) || !Array.isArray(result.messages) || !result.messages.every(isChatMessage)) {
+    throw new Error("The server returned an invalid chat message list.");
+  }
+  if (result.next_cursor !== undefined && typeof result.next_cursor !== "string") {
+    throw new Error("The server returned an invalid message cursor.");
+  }
+  return {
+    messages: result.messages,
+    ...(typeof result.next_cursor === "string" ? { next_cursor: result.next_cursor } : {})
+  };
+}
+
+export async function createChatMessage(input: CreateChatMessageInput, idempotencyKey: string): Promise<{
+  conversation: ChatConversation;
+  message: ChatMessage;
+}> {
+  const result: unknown = await (
+    await request("/v1/chat/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey
+      },
+      body: JSON.stringify(input)
+    })
+  ).json();
+  if (!isRecord(result) || !isChatConversation(result.conversation) || !isChatMessage(result.message)) {
+    throw new Error("The server returned an invalid chat message response.");
+  }
+  return { conversation: result.conversation, message: result.message };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isChatConversation(value: unknown): value is ChatConversation {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.title === "string" &&
+    typeof value.created_at === "string" &&
+    typeof value.updated_at === "string"
+  );
+}
+
+function isChatMessage(value: unknown): value is ChatMessage {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.conversation_id === "string" &&
+    (value.role === "user" || value.role === "assistant") &&
+    typeof value.content === "string" &&
+    (value.status === "pending" ||
+      value.status === "leased" ||
+      value.status === "completed" ||
+      value.status === "failed") &&
+    typeof value.created_at === "string" &&
+    typeof value.updated_at === "string"
+  );
 }
 
 function isTask(value: unknown): value is Task {

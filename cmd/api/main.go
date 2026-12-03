@@ -72,9 +72,12 @@ func run() error {
 		auth.Principal{TenantID: cfg.TenantID, ActorID: cfg.ActorID},
 		logger,
 		httpapi.Options{
-			Login:        login,
-			Frontend:     site,
-			SecureCookie: strings.HasPrefix(cfg.PublicURL, "https://"),
+			Login:             login,
+			ChatRepository:    repository,
+			AgentWorkerToken:  cfg.AgentWorkerToken,
+			SpeechWorkerToken: cfg.SpeechWorkerToken,
+			Frontend:          site,
+			SecureCookie:      strings.HasPrefix(cfg.PublicURL, "https://"),
 		},
 	).Handler()
 	server := &http.Server{

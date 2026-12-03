@@ -151,7 +151,7 @@ func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) storageError(w http.ResponseWriter, r *http.Request, operation string, err error) {
-	s.logger.Error("task API operation failed",
+	s.logger.Error("API operation failed",
 		"request_id", requestIDFromContext(r.Context()),
 		"operation", operation,
 		"error", err,

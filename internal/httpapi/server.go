@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ekdbot/control-plane/internal/auth"
+	"ekdbot/control-plane/internal/chat"
 	"ekdbot/control-plane/internal/ident"
 	"ekdbot/control-plane/internal/task"
 )
@@ -16,19 +17,25 @@ import (
 type requestIDKey struct{}
 
 type Server struct {
-	repository   task.Repository
-	token        string
-	principal    auth.Principal
-	login        *auth.MagicLinkService
-	frontend     http.Handler
-	secureCookie bool
-	logger       *slog.Logger
+	repository        task.Repository
+	chatRepository    chat.Repository
+	token             string
+	agentWorkerToken  string
+	speechWorkerToken string
+	principal         auth.Principal
+	login             *auth.MagicLinkService
+	frontend          http.Handler
+	secureCookie      bool
+	logger            *slog.Logger
 }
 
 type Options struct {
-	Login        *auth.MagicLinkService
-	Frontend     http.Handler
-	SecureCookie bool
+	Login             *auth.MagicLinkService
+	ChatRepository    chat.Repository
+	AgentWorkerToken  string
+	SpeechWorkerToken string
+	Frontend          http.Handler
+	SecureCookie      bool
 }
 
 func New(repository task.Repository, token string, principal auth.Principal, logger *slog.Logger) *Server {
@@ -40,13 +47,16 @@ func NewWithOptions(repository task.Repository, token string, principal auth.Pri
 		logger = slog.Default()
 	}
 	return &Server{
-		repository:   repository,
-		token:        token,
-		principal:    principal,
-		login:        options.Login,
-		frontend:     options.Frontend,
-		secureCookie: options.SecureCookie,
-		logger:       logger,
+		repository:        repository,
+		chatRepository:    options.ChatRepository,
+		token:             token,
+		agentWorkerToken:  options.AgentWorkerToken,
+		speechWorkerToken: options.SpeechWorkerToken,
+		principal:         principal,
+		login:             options.Login,
+		frontend:          options.Frontend,
+		secureCookie:      options.SecureCookie,
+		logger:            logger,
 	}
 }
 
@@ -59,6 +69,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/auth/logout", s.logout)
 	mux.Handle("/v1/tasks", s.requireBearer(http.HandlerFunc(s.tasks)))
 	mux.Handle("/v1/tasks/", s.requireBearer(http.HandlerFunc(s.taskByID)))
+	mux.Handle("/v1/chat/messages", s.requireBearer(http.HandlerFunc(s.createChatMessage)))
+	mux.Handle("/v1/chat/conversations", s.requireBearer(http.HandlerFunc(s.chatConversations)))
+	mux.Handle("/v1/chat/conversations/", s.requireBearer(http.HandlerFunc(s.chatConversation)))
+	mux.HandleFunc("/v1/worker/", s.workerOperations)
 	if s.frontend != nil {
 		mux.Handle("/", s.frontend)
 	} else {

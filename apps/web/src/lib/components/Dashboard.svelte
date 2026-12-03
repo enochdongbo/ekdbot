@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { createTask, listTasks, signOut } from "../api";
   import type { CreateTaskInput, Task } from "../types";
+  import ChatWorkspace from "./ChatWorkspace.svelte";
   import TaskForm from "./TaskForm.svelte";
   import TaskList from "./TaskList.svelte";
 
@@ -11,16 +11,14 @@
   } = $props();
 
   let tasks = $state<Task[]>([]);
+  let activeTab = $state<"chat" | "tasks">("chat");
+  let tasksLoaded = $state(false);
   let nextCursor = $state("");
   let loading = $state(true);
   let loadingMore = $state(false);
   let submittingTask = $state(false);
   let signingOut = $state(false);
   let errorMessage = $state("");
-
-  onMount(() => {
-    void loadTasks();
-  });
 
   async function loadTasks(cursor = "", append = false) {
     if (append) loadingMore = true;
@@ -30,6 +28,7 @@
       const page = await listTasks(cursor);
       tasks = append ? [...tasks, ...page.tasks] : page.tasks;
       nextCursor = page.next_cursor ?? "";
+      tasksLoaded = true;
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : "Could not load tasks.";
     } finally {
@@ -65,6 +64,11 @@
       signingOut = false;
     }
   }
+
+  function showTasks() {
+    activeTab = "tasks";
+    if (!tasksLoaded) void loadTasks();
+  }
 </script>
 
 <main class="min-h-screen">
@@ -78,6 +82,20 @@
         </div>
       </div>
       <div class="flex items-center gap-3">
+        <nav aria-label="Workspace sections" class="mr-1 flex items-center rounded-lg border border-slate-200 p-1">
+          <button
+            class={`rounded-md px-3 py-2 text-xs font-semibold transition ${activeTab === "chat" ? "bg-emerald-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+            aria-current={activeTab === "chat" ? "page" : undefined}
+            onclick={() => (activeTab = "chat")}
+            type="button"
+          >Chat</button>
+          <button
+            class={`rounded-md px-3 py-2 text-xs font-semibold transition ${activeTab === "tasks" ? "bg-emerald-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+            aria-current={activeTab === "tasks" ? "page" : undefined}
+            onclick={showTasks}
+            type="button"
+          >Task inbox</button>
+        </nav>
         <span class="hidden max-w-56 truncate text-xs text-slate-600 sm:inline">{email}</span>
         <button
           class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
@@ -93,8 +111,12 @@
     <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
         <p class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Workspace</p>
-        <h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-950">Task inbox</h1>
-        <p class="mt-2 max-w-xl text-sm leading-6 text-slate-600">Capture work for EKDBot. Tasks are queued as pending; execution and agent streaming are not enabled yet.</p>
+        <h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-950">{activeTab === "chat" ? "Chat workspace" : "Task inbox"}</h1>
+        <p class="mt-2 max-w-xl text-sm leading-6 text-slate-600">
+          {activeTab === "chat"
+            ? "Start a typed or voice conversation. Local workers handle coding responses and speech transcription."
+            : "Capture and review work items in your EKDBot queue."}
+        </p>
       </div>
       <div class="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3">
         <p class="text-xs font-medium text-emerald-900">Session status</p>
@@ -112,18 +134,21 @@
       </div>
     {/if}
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
-      <TaskList
-        {tasks}
-        {loading}
-        {loadingMore}
-        {nextCursor}
-        onRefresh={() => void loadTasks()}
-        onLoadMore={() => void loadTasks(nextCursor, true)}
-      />
-      <TaskForm submitting={submittingTask} onCreate={submitTask} />
-    </div>
-
-    <footer class="mt-8 border-t border-slate-200 pt-5 text-xs leading-5 text-slate-500">Task creation is active. Agent execution, streaming chat, and worker status are not connected in this slice.</footer>
+    {#if activeTab === "chat"}
+      <ChatWorkspace />
+    {:else}
+      <div class="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+        <TaskList
+          {tasks}
+          {loading}
+          {loadingMore}
+          {nextCursor}
+          onRefresh={() => void loadTasks()}
+          onLoadMore={() => void loadTasks(nextCursor, true)}
+        />
+        <TaskForm submitting={submittingTask} onCreate={submitTask} />
+      </div>
+      <footer class="mt-8 border-t border-slate-200 pt-5 text-xs leading-5 text-slate-500">The task inbox remains available for queued work items.</footer>
+    {/if}
   </div>
 </main>

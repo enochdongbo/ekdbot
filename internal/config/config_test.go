@@ -108,6 +108,8 @@ func TestLoadUsesVercelPortAndEKDSendSettings(t *testing.T) {
 	t.Setenv("EKDBOT_DATABASE_URL_FILE", "")
 	t.Setenv("EKDBOT_API_TOKEN", "")
 	t.Setenv("EKDBOT_API_TOKEN_FILE", "")
+	t.Setenv("EKDBOT_AGENT_WORKER_TOKEN", strings.Repeat("a", 32))
+	t.Setenv("EKDBOT_SPEECH_WORKER_TOKEN", strings.Repeat("s", 32))
 	t.Setenv("EKDBOT_OWNER_EMAIL", "Enoch.Dongbo@ekddigital.com")
 	t.Setenv("EKDBOT_PUBLIC_URL", "https://ekdbot.ekddigital.com")
 	t.Setenv("PORT", "3000")
@@ -131,6 +133,9 @@ func TestLoadUsesVercelPortAndEKDSendSettings(t *testing.T) {
 	if config.EmailAPIKey != "test-api-key" || config.EmailAPIURL != "https://es.ekddigital.com/api/v1" {
 		t.Fatal("EKDSend configuration was not loaded")
 	}
+	if config.AgentWorkerToken != strings.Repeat("a", 32) || config.SpeechWorkerToken != strings.Repeat("s", 32) {
+		t.Fatal("worker credentials were not loaded")
+	}
 }
 
 func TestLoadAllowsAnEKDSendURLWithoutEmailCredentials(t *testing.T) {
@@ -148,6 +153,17 @@ func TestLoadAllowsAnEKDSendURLWithoutEmailCredentials(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsShortWorkerTokens(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("DATABASE_URL", "postgresql://localhost/ekdbot")
+	t.Setenv("EKDBOT_OWNER_EMAIL", "owner@example.test")
+	t.Setenv("EKDBOT_AGENT_WORKER_TOKEN", "short")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("Load accepted a worker token shorter than 32 bytes")
+	}
+}
+
 func clearConfigEnv(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
@@ -155,6 +171,10 @@ func clearConfigEnv(t *testing.T) {
 		"EKDBOT_DATABASE_URL_FILE",
 		"EKDBOT_API_TOKEN",
 		"EKDBOT_API_TOKEN_FILE",
+		"EKDBOT_AGENT_WORKER_TOKEN",
+		"EKDBOT_AGENT_WORKER_TOKEN_FILE",
+		"EKDBOT_SPEECH_WORKER_TOKEN",
+		"EKDBOT_SPEECH_WORKER_TOKEN_FILE",
 		"EKDBOT_TENANT_ID",
 		"EKDBOT_ACTOR_ID",
 		"EKDBOT_OWNER_EMAIL",
