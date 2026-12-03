@@ -1,0 +1,83 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"ekdbot/control-plane/internal/auth"
+	"ekdbot/control-plane/internal/config"
+	"ekdbot/control-plane/internal/httpapi"
+	"ekdbot/control-plane/internal/store"
+)
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("EKDBot API stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	startupContext, cancelStartup := context.WithTimeout(context.Background(), 10*time.Second)
+	repository, err := store.NewPostgres(startupContext, cfg.DatabaseURL)
+	cancelStartup()
+	if err != nil {
+		return err
+	}
+	defer repository.Close()
+
+	handler := httpapi.New(
+		repository,
+		cfg.APIToken,
+		auth.Principal{TenantID: cfg.TenantID, ActorID: cfg.ActorID},
+		logger,
+	).Handler()
+	server := &http.Server{
+		Addr:              cfg.ListenAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	serveErrors := make(chan error, 1)
+	go func() {
+		logger.Info("EKDBot API listening", "address", cfg.ListenAddr)
+		serveErrors <- server.ListenAndServe()
+	}()
+
+	select {
+	case <-ctx.Done():
+		shutdownContext, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownContext); err != nil {
+			return err
+		}
+		err := <-serveErrors
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	case err := <-serveErrors:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	}
+}

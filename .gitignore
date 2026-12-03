@@ -1,0 +1,11 @@
+.env
+.env.*
+*.key
+*.pem
+*.db
+*.sqlite
+/bin/
+/dist/
+/coverage.out
+/secrets/
+.DS_Store
