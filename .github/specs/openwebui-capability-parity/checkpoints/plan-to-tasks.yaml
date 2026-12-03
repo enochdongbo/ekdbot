@@ -1,0 +1,305 @@
+metadata:
+  generated: "2026-12-02"
+  source_plan: ".github/specs/openwebui-capability-parity/plan.md"
+  target_tasks: ".github/specs/openwebui-capability-parity/plan.md#implementation-steps"
+
+summary:
+  total_plan_items: 22
+  covered_plan_items: 22
+  missing_plan_items: 0
+  coverage_percentage: 100.0
+  total_tasks_generated: 42
+  orphan_tasks: 0
+
+phases:
+  - phase_id: "Phase-1"
+    phase_name: "Setup"
+    items:
+      - item_id: "1.1"
+        description: "Establish repeatable test scaffolding"
+        tasks:
+          - task_id: "T001"
+            description: "Add canonical test scripts for Go, Python, database integration, and Playwright"
+          - task_id: "T002"
+            description: "Add disposable PostgreSQL configuration and shared test fixtures"
+        notes: ""
+      - item_id: "1.2"
+        description: "Freeze existing behavior and maintain API contracts"
+        tasks:
+          - task_id: "T003"
+            description: "Add current-route contract/regression coverage and preserve existing semantics"
+        notes: ""
+  - phase_id: "Phase-2"
+    phase_name: "Foundational"
+    items:
+      - item_id: "2.1"
+        description: "Establish least-privilege ownership and safe database gates"
+        tasks:
+          - task_id: "T004"
+            description: "Add disposable-database target verification"
+          - task_id: "T005"
+            description: "Add typed ownership and resource authorization"
+          - task_id: "T006"
+            description: "Add structured secret-redacting audit event interface"
+        notes: ""
+      - item_id: "2.2"
+        description: "Add provider registry, health, and bounded routing"
+        tasks:
+          - task_id: "T007"
+            description: "Add typed provider/capability config and health-checked registry"
+          - task_id: "T008"
+            description: "Add authenticated provider/worker status and bounded policy routes"
+        notes: ""
+  - phase_id: "Phase-3"
+    phase_name: "US1 — Persistent chat (P1)"
+    items:
+      - item_id: "3.1"
+        description: "Complete conversation lifecycle and organization"
+        tasks:
+          - task_id: "T009"
+            description: "Add conversation lifecycle schema and indexes"
+          - task_id: "T010"
+            description: "Implement tenant-scoped conversation and message lifecycle APIs"
+          - task_id: "T011"
+            description: "Add conversation organization and lifecycle controls to the UI"
+        notes: ""
+      - item_id: "3.2"
+        description: "Add progressive chat, model selection, and responsive UX"
+        tasks:
+          - task_id: "T012"
+            description: "Persist ordered partial output and support cancellation/follow-ups"
+          - task_id: "T013"
+            description: "Add enabled-model selection and comparison UI"
+          - task_id: "T014"
+            description: "Make the workspace responsive and keyboard/assistive-technology operable"
+        notes: ""
+  - phase_id: "Phase-4"
+    phase_name: "US2 — Long-form voice (P1)"
+    items:
+      - item_id: "4.1"
+        description: "Implement bounded voice-session API and worker processing"
+        tasks:
+          - task_id: "T015"
+            description: "Reconcile draft voice migration and implement session APIs/store operations"
+          - task_id: "T016"
+            description: "Extend Spark worker processing for ordered bounded chunks"
+        notes: ""
+      - item_id: "4.2"
+        description: "Add long-form recording and live transcript UX"
+        tasks:
+          - task_id: "T017"
+            description: "Implement bounded chunk capture and incremental transcript display"
+          - task_id: "T018"
+            description: "Add voice health and duplicate/order/audio cleanup acceptance tests"
+        notes: ""
+  - phase_id: "Phase-5"
+    phase_name: "P2 workspace capabilities"
+    items:
+      - item_id: "5.1"
+        description: "Add safe file attachments and processing status"
+        tasks:
+          - task_id: "T019"
+            description: "Implement private file-storage adapter and metadata"
+          - task_id: "T020"
+            description: "Add bounded upload and attachment APIs/status UI"
+        notes: ""
+      - item_id: "5.2"
+        description: "Add knowledge collections, retrieval, and citations"
+        tasks:
+          - task_id: "T021"
+            description: "Add collection metadata, extraction, and baseline retrieval"
+          - task_id: "T022"
+            description: "Add collection management, citations, and source navigation"
+        notes: ""
+      - item_id: "5.3"
+        description: "Add policy-controlled web research"
+        tasks:
+          - task_id: "T023"
+            description: "Implement bounded SSRF-safe web fetch"
+          - task_id: "T024"
+            description: "Add research status/citations and source-saving UI"
+        notes: ""
+      - item_id: "5.4"
+        description: "Add disabled-by-default media provider adapters"
+        tasks:
+          - task_id: "T025"
+            description: "Add image/video interfaces, health, limits, and disabled UI"
+        notes: ""
+      - item_id: "5.5"
+        description: "Add reusable presets, prompts, tools, and integrations"
+        tasks:
+          - task_id: "T026"
+            description: "Add versioned model/agent presets"
+          - task_id: "T027"
+            description: "Add controlled prompt/skill/tool imports and safe integrations"
+        notes: ""
+      - item_id: "5.6"
+        description: "Add user-controlled notes and explicit memory"
+        tasks:
+          - task_id: "T028"
+            description: "Implement notes and explicit personalization CRUD/attachment"
+        notes: ""
+      - item_id: "5.7"
+        description: "Add bounded productivity and scheduled automation"
+        tasks:
+          - task_id: "T029"
+            description: "Add bounded task-list, timer, and calendar data/services"
+          - task_id: "T030"
+            description: "Add auditable scheduled automation with cancellation and quotas"
+        notes: ""
+      - item_id: "5.8"
+        description: "Add isolated agent execution and reviewable artifacts"
+        tasks:
+          - task_id: "T031"
+            description: "Add isolated workspace runtime interface and provisioner"
+          - task_id: "T032"
+            description: "Add approvals, progress, artifact, cancellation, and cleanup flows"
+        notes: ""
+  - phase_id: "Phase-6"
+    phase_name: "P3 collaboration and administration"
+    items:
+      - item_id: "6.1"
+        description: "Add user/group and role administration"
+        tasks:
+          - task_id: "T033"
+            description: "Add user/group/role and audit migration, APIs, and admin UI"
+        notes: ""
+      - item_id: "6.2"
+        description: "Add shared spaces and collaboration"
+        tasks:
+          - task_id: "T034"
+            description: "Add membership-controlled shared-space interactions"
+        notes: ""
+      - item_id: "6.3"
+        description: "Add data portability, sharing, and deletion controls"
+        tasks:
+          - task_id: "T035"
+            description: "Add scoped export/import jobs and validated archive formats"
+          - task_id: "T036"
+            description: "Add private sharing, revocation, temporary chat, and deletion"
+        notes: ""
+      - item_id: "6.4"
+        description: "Add platform administration and operational visibility"
+        tasks:
+          - task_id: "T037"
+            description: "Add admin defaults, announcements, event notification, and limits"
+          - task_id: "T038"
+            description: "Add health, usage, evaluation, and actionable status views"
+        notes: ""
+      - item_id: "6.5"
+        description: "Add installable, localization-ready workspace support"
+        tasks:
+          - task_id: "T039"
+            description: "Add installability, accessibility, localization structure, and browser checks"
+        notes: ""
+  - phase_id: "Phase-7"
+    phase_name: "Cross-cutting validation and delivery"
+    items:
+      - item_id: "7.1"
+        description: "Verify requirements, resource bounds, and operational documentation"
+        tasks:
+          - task_id: "T040"
+            description: "Add multi-step Playwright acceptance journeys"
+          - task_id: "T041"
+            description: "Add bounded resource, isolation, retention, and worker tests"
+          - task_id: "T042"
+            description: "Document test/migration commands, provider gates, and feature availability"
+        notes: ""
+
+missing_plan_items: []
+orphan_tasks: []
+
+upstream_trace:
+  - plan_item: "1.1"
+    source_requirements: ["REQ-027"]
+    tasks: ["T001", "T002"]
+    full_trace: "REQ-027 → Phase-1.1 → T001,T002"
+  - plan_item: "1.2"
+    source_requirements: ["REQ-001", "REQ-002", "REQ-005", "REQ-007", "REQ-024", "REQ-027"]
+    tasks: ["T003"]
+    full_trace: "REQ-001,REQ-002,REQ-005,REQ-007,REQ-024,REQ-027 → Phase-1.2 → T003"
+  - plan_item: "2.1"
+    source_requirements: ["REQ-021", "REQ-025", "REQ-027"]
+    tasks: ["T004", "T005", "T006"]
+    full_trace: "REQ-021,REQ-025,REQ-027 → Phase-2.1 → T004,T005,T006"
+  - plan_item: "2.2"
+    source_requirements: ["REQ-004", "REQ-005", "REQ-007", "REQ-010", "REQ-016", "REQ-024", "REQ-025"]
+    tasks: ["T007", "T008"]
+    full_trace: "REQ-004,REQ-005,REQ-007,REQ-010,REQ-016,REQ-024,REQ-025 → Phase-2.2 → T007,T008"
+  - plan_item: "3.1"
+    source_requirements: ["REQ-001"]
+    tasks: ["T009", "T010", "T011"]
+    full_trace: "REQ-001 → Phase-3.1 → T009,T010,T011"
+  - plan_item: "3.2"
+    source_requirements: ["REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-026"]
+    tasks: ["T012", "T013", "T014"]
+    full_trace: "REQ-002,REQ-003,REQ-004,REQ-005,REQ-026 → Phase-3.2 → T012,T013,T014"
+  - plan_item: "4.1"
+    source_requirements: ["REQ-007", "REQ-008", "REQ-009", "REQ-024"]
+    tasks: ["T015", "T016"]
+    full_trace: "REQ-007,REQ-008,REQ-009,REQ-024 → Phase-4.1 → T015,T016"
+  - plan_item: "4.2"
+    source_requirements: ["REQ-007", "REQ-008", "REQ-009", "REQ-026"]
+    tasks: ["T017", "T018"]
+    full_trace: "REQ-007,REQ-008,REQ-009,REQ-026 → Phase-4.2 → T017,T018"
+  - plan_item: "5.1"
+    source_requirements: ["REQ-006", "REQ-011"]
+    tasks: ["T019", "T020"]
+    full_trace: "REQ-006,REQ-011 → Phase-5.1 → T019,T020"
+  - plan_item: "5.2"
+    source_requirements: ["REQ-011", "REQ-012"]
+    tasks: ["T021", "T022"]
+    full_trace: "REQ-011,REQ-012 → Phase-5.2 → T021,T022"
+  - plan_item: "5.3"
+    source_requirements: ["REQ-013", "REQ-025"]
+    tasks: ["T023", "T024"]
+    full_trace: "REQ-013,REQ-025 → Phase-5.3 → T023,T024"
+  - plan_item: "5.4"
+    source_requirements: ["REQ-010", "REQ-024"]
+    tasks: ["T025"]
+    full_trace: "REQ-010,REQ-024 → Phase-5.4 → T025"
+  - plan_item: "5.5"
+    source_requirements: ["REQ-014", "REQ-015", "REQ-016"]
+    tasks: ["T026", "T027"]
+    full_trace: "REQ-014,REQ-015,REQ-016 → Phase-5.5 → T026,T027"
+  - plan_item: "5.6"
+    source_requirements: ["REQ-017", "REQ-025"]
+    tasks: ["T028"]
+    full_trace: "REQ-017,REQ-025 → Phase-5.6 → T028"
+  - plan_item: "5.7"
+    source_requirements: ["REQ-018", "REQ-023"]
+    tasks: ["T029", "T030"]
+    full_trace: "REQ-018,REQ-023 → Phase-5.7 → T029,T030"
+  - plan_item: "5.8"
+    source_requirements: ["REQ-019", "REQ-025"]
+    tasks: ["T031", "T032"]
+    full_trace: "REQ-019,REQ-025 → Phase-5.8 → T031,T032"
+  - plan_item: "6.1"
+    source_requirements: ["REQ-021", "REQ-024"]
+    tasks: ["T033"]
+    full_trace: "REQ-021,REQ-024 → Phase-6.1 → T033"
+  - plan_item: "6.2"
+    source_requirements: ["REQ-020", "REQ-021"]
+    tasks: ["T034"]
+    full_trace: "REQ-020,REQ-021 → Phase-6.2 → T034"
+  - plan_item: "6.3"
+    source_requirements: ["REQ-022", "REQ-025"]
+    tasks: ["T035", "T036"]
+    full_trace: "REQ-022,REQ-025 → Phase-6.3 → T035,T036"
+  - plan_item: "6.4"
+    source_requirements: ["REQ-023", "REQ-024", "REQ-025"]
+    tasks: ["T037", "T038"]
+    full_trace: "REQ-023,REQ-024,REQ-025 → Phase-6.4 → T037,T038"
+  - plan_item: "6.5"
+    source_requirements: ["REQ-026"]
+    tasks: ["T039"]
+    full_trace: "REQ-026 → Phase-6.5 → T039"
+  - plan_item: "7.1"
+    source_requirements: ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007", "REQ-008", "REQ-009", "REQ-010", "REQ-011", "REQ-012", "REQ-013", "REQ-014", "REQ-015", "REQ-016", "REQ-017", "REQ-018", "REQ-019", "REQ-020", "REQ-021", "REQ-022", "REQ-023", "REQ-024", "REQ-025", "REQ-026", "REQ-027"]
+    tasks: ["T040", "T041", "T042"]
+    full_trace: "REQ-001 to REQ-027 → Phase-7.1 → T040,T041,T042"
+
+validation:
+  passed: true
+  errors: []
+  warnings: []

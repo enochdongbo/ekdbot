@@ -1,39 +1,39 @@
 unit: api-process
 bindings:
-  - type: listener
-    name: "net/http Server"
-    source_loc: "cmd/api/main.go:42"
-    target: "http.Server with read/write/header/idle timeouts"
+  - type: convention
+    name: "Go executable entrypoint"
+    source_loc: cmd/api/main.go:22
+    target: "main.run"
     must_appear_in_target: true
-    notes: "Current configuration enforces a loopback listener."
-  - type: listener
-    name: "SIGINT/SIGTERM shutdown"
-    source_loc: "cmd/api/main.go:54"
-    target: "context-based graceful server shutdown"
+    notes: "Starts net/http server and handles operating-system shutdown signals."
+  - type: route-declaration
+    name: "Embedded SvelteKit frontend and API routes"
+    source_loc: internal/httpapi/server.go:65
+    target: "httpapi.Server.Handler"
     must_appear_in_target: true
-    notes: "Shutdown is bounded to ten seconds."
+    notes: "API routes and embedded static assets share the configured listener."
 runtime_config:
-  - key: "EKDBOT_DATABASE_URL_FILE"
-    source_loc: "internal/config/config.go:22"
+  - key: "DATABASE_URL or EKDBOT_DATABASE_URL_FILE"
+    source_loc: internal/config/config.go:123
     source: env
     default_value: ""
     must_appear_in_target: true
-    notes: "Path to a protected PostgreSQL URL credential."
-  - key: "EKDBOT_API_TOKEN_FILE"
-    source_loc: "internal/config/config.go:26"
-    source: env
-    default_value: ""
-    must_appear_in_target: true
-    notes: "Path to a protected API token credential of at least 32 bytes."
-  - key: "EKDBOT_TENANT_ID and EKDBOT_ACTOR_ID"
-    source_loc: "internal/config/config.go:32"
-    source: env
-    default_value: ""
-    must_appear_in_target: true
-    notes: "Server-assigned tenant and actor identifiers."
-  - key: "EKDBOT_LISTEN_ADDR"
-    source_loc: "internal/config/config.go:42"
+    notes: "Must be a PostgreSQL URL; remote connections require TLS."
+  - key: "EKDBOT_LISTEN_ADDR or PORT"
+    source_loc: internal/config/config.go:240
     source: env
     default_value: "127.0.0.1:8080"
     must_appear_in_target: true
-    notes: "Must remain a loopback IP and valid TCP port in the current pilot."
+    notes: "A non-loopback bind is rejected unless platform PORT binding is used."
+  - key: "EKDBOT_API_TOKEN and EKDBOT_API_TOKEN_FILE"
+    source_loc: internal/config/config.go:43
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Optional bearer token; if set, must contain at least 32 bytes."
+  - key: "EKDBOT_TENANT_ID and EKDBOT_ACTOR_ID"
+    source_loc: internal/config/config.go:62
+    source: env
+    default_value: "owner"
+    must_appear_in_target: true
+    notes: "Validated identifiers used for request principals."

@@ -1,30 +1,50 @@
 unit: auth-api
 side_effects:
-  - source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:35"
-    effect: "Issue and validate an eight-hour Better Auth cookie-cached session."
-    must_preserve: false
-  - source_loc: "../ekdbot-vercel-source-review/app/_components/web-chat-auth.tsx:25"
-    effect: "Redirect the user to Vercel OAuth with callback URL /."
-    must_preserve: false
+  - source_loc: internal/auth/magiclink.go:86
+    effect: "Creates a random, hashed magic-link token with a 15-minute expiry and a one-minute issuance cooldown, then emails the authorized owner."
+    must_preserve: true
+  - source_loc: internal/auth/magiclink.go:120
+    effect: "Consumes a valid magic-link token and creates a hashed session token with an eight-hour expiry."
+    must_preserve: true
+  - source_loc: internal/httpapi/login.go:94
+    effect: "Sets an HttpOnly, SameSite=Lax session cookie with Secure controlled by the public URL scheme."
+    must_preserve: true
+  - source_loc: internal/httpapi/login.go:146
+    effect: "Revokes the stored session and expires the browser cookie on logout."
+    must_preserve: true
 branches:
-  - source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:8"
-    condition: "NODE_ENV is development"
-    behavior: "Allow localhost hosts and use development placeholder configuration values."
-    must_preserve: false
-  - source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:14"
-    condition: "Production deployment host list is empty"
-    behavior: "Fail auth configuration rather than accepting an untrusted host."
+  - source_loc: internal/auth/magiclink.go:89
+    condition: "Email address is invalid or does not match the configured owner."
+    behavior: "Returns without disclosing whether the address is authorized."
+    must_preserve: true
+  - source_loc: internal/httpapi/login.go:25
+    condition: "Email delivery is not configured."
+    behavior: "Returns HTTP 503 with a problem response."
+    must_preserve: true
+  - source_loc: internal/httpapi/login.go:54
+    condition: "Magic-link request succeeds."
+    behavior: "Returns HTTP 202 with a non-enumerating confirmation message."
     must_preserve: true
 error_paths:
-  - source_loc: "../ekdbot-vercel-source-review/app/_components/web-chat-auth.tsx:30"
-    trigger: "OAuth call fails or returns an error"
-    outcome: "Show a generic sign-in failure message and re-enable the sign-in button."
-    contract: "User-visible text: 'Sign-in failed. Try again.'"
+  - source_loc: internal/httpapi/login.go:36
+    trigger: "Content type is not JSON, body is malformed/oversized, or contains extra JSON."
+    outcome: "Returns 415, 400, or 413 with a problem response."
+    contract: "application/problem+json; status and request ID are included."
     must_preserve: true
-  - source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:22"
-    trigger: "A required production auth environment variable is missing"
-    outcome: "Fail auth initialization with a missing-variable error."
-    contract: "Startup/configuration error; no successful fallback."
+  - source_loc: internal/httpapi/login.go:63
+    trigger: "Magic-link token is invalid or expired."
+    outcome: "Returns HTTP 400 without creating a session."
+    contract: "application/problem+json with HTTP 400."
+    must_preserve: true
+  - source_loc: internal/httpapi/login.go:107
+    trigger: "Session cookie is absent, invalid, expired, or storage lookup fails."
+    outcome: "Returns HTTP 401 for invalid sessions and HTTP 500 for lookup failures."
+    contract: "application/problem+json."
     must_preserve: true
 concurrency:
-  model: async
+  model: sync
+  tx_boundary:
+    source_loc: internal/store/auth.go:44
+    scope: "Consuming a magic link and creating its session are performed as one database operation."
+    isolation: "PostgreSQL transaction; exact isolation level is not explicitly set."
+    must_preserve: true

@@ -1,71 +1,176 @@
 contracts:
-  - name: "Task API"
+  - name: "Magic-link request"
+    unit: auth-api
+    type: rest
+    stability: must_preserve
+    source_loc: internal/httpapi/server.go:66
+    contract:
+      method: "POST"
+      path: "/v1/auth/magic-links"
+      request: "application/json {email}; one JSON object; request body maximum 8 KiB"
+      response: "202 application/json {message}; response does not reveal whether the address is authorized"
+      error: "400, 413, 415, 503 using application/problem+json"
+      auth: "Public; only the configured owner receives a link"
+    target_contract:
+      method: "POST /v1/auth/magic-links"
+      notes: "Keep the generic 202 response and current request/error formats."
+    semantic_divergence: []
+
+  - name: "Magic-link verification"
+    unit: auth-api
+    type: rest
+    stability: must_preserve
+    source_loc: internal/httpapi/server.go:67
+    contract:
+      method: "GET"
+      path: "/v1/auth/verify?token={token}"
+      request: "Exactly one token query parameter"
+      response: "303 redirect to /; sets HttpOnly ekdbot_session cookie"
+      error: "400 invalid/expired link; 500 verification storage failure; problem details"
+      auth: "Single-use random link; 15-minute expiry"
+    target_contract:
+      method: "GET /v1/auth/verify"
+      notes: "Consume the link once, set the session cookie, and redirect with the existing status."
+    semantic_divergence: []
+
+  - name: "Session inspection and logout"
+    unit: auth-api
+    type: rest
+    stability: must_preserve
+    source_loc: internal/httpapi/server.go:68
+    contract:
+      method: "GET /v1/auth/session; POST /v1/auth/logout"
+      path: "/v1/auth/session and /v1/auth/logout"
+      request: "Session cookie named ekdbot_session"
+      response: "GET 200 {email}; logout 204 and expires the cookie"
+      error: "401 for absent/invalid session; 500 when lookup or revocation fails"
+      auth: "HttpOnly same-origin session cookie"
+    target_contract:
+      method: "GET /v1/auth/session; POST /v1/auth/logout"
+      notes: "Preserve session cookie semantics, response JSON, and revocation behavior."
+    semantic_divergence: []
+
+  - name: "Task creation"
     unit: task-api
     type: rest
     stability: must_preserve
-    source_loc: "api/openapi.yaml:1"
-    contract:
-      method: "GET /healthz; POST/GET /v1/tasks; GET /v1/tasks/{id}"
-      path: "/healthz, /v1/tasks, /v1/tasks/{id}"
-      request: "JSON task {title, description}; Idempotency-Key required on create; bounded limit/cursor on list"
-      response: "Health {status}; task {id,title,description,status,created_at,updated_at}; list {tasks,next_cursor?}"
-      error: "Problem Details application/problem+json with request_id; statuses include 400, 401, 404, 409, 413, 415, 500, 503"
-      auth: "Bearer token on task routes; health is unauthenticated"
-    target_contract:
-      method: "GET /healthz; POST/GET /v1/tasks; GET /v1/tasks/{id}"
-      notes: "Preserve task JSON, bounded cursor pagination, tenant isolation, idempotency replay/conflict behavior, and problem-details shape. Browser authentication may be session-based; never expose the existing service token to frontend code."
-    semantic_divergence: []
-
-  - name: "Legacy Better Auth endpoints"
-    unit: auth-api
-    type: rest
-    stability: may_change
-    source_loc: "../ekdbot-vercel-source-review/app/api/auth/[...all]/route.ts:4"
-    contract:
-      method: "GET and POST"
-      path: "/api/auth/*"
-      request: "Better Auth provider-specific OAuth, session, and sign-out requests"
-      response: "Better Auth JSON responses and redirects; session cookie"
-      error: "Provider errors return Better Auth response; sign-in UI presents a generic retry message"
-      auth: "Vercel OAuth and Better Auth session cookie"
-    target_contract:
-      method: "POST /auth/magic-links; GET /auth/verify?token=...; POST /auth/logout"
-      notes: "Use a one-time, high-entropy link delivered through EKDSend; store only a token hash, enforce expiry and single use, issue an HttpOnly Secure SameSite session cookie, and return a generic request response to avoid account enumeration."
-    semantic_divergence: []
-
-  - name: "Legacy Eve agent session channel"
-    unit: agent-runtime
-    type: sdk
-    stability: may_change
-    source_loc: "../ekdbot-vercel-source-review/agent/channels/eve.ts:25"
-    contract:
-      method: "Eve agent send/resume/cancel/respond operations"
-      path: "Eve-generated Next.js channel endpoints"
-      request: "Text or typed message parts, optional session ID/stream index, cancellation, or interaction answers"
-      response: "Eve event stream with session changes, messages, activity, errors, and interaction state"
-      error: "Eve client errors; model-call failures display a retryable user message"
-      auth: "Better Auth session, Vercel OIDC, or development-only local auth"
-    target_contract:
-      method: "POST /v1/tasks; GET /v1/tasks?limit=&cursor=; GET /v1/tasks/{id}"
-      notes: "These contracts are not behaviorally equivalent. Preserve chat interactions only when backed by an explicitly designed worker/provider interface; do not represent task creation as completed agent execution or fabricate assistant responses."
-    semantic_divergence:
-      - field: "streaming interactions"
-        issue: "Eve exposes resumable event streams, cancellation, and question/answer interactions; the current Go task API only creates, lists, and reads pending tasks."
-        source_loc: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:61"
-
-  - name: "EKDSend transactional email"
-    unit: global
-    type: rest
-    stability: must_preserve
-    source_loc: "/Users/ekd/Documents/coding/web/andgroupco/sweetlife/apps/api/internal/email/client.go:99"
+    source_loc: internal/httpapi/server.go:70
     contract:
       method: "POST"
-      path: "https://es.ekddigital.com/api/v1/send"
-      request: "Bearer API key; JSON {type: email, to, from, subject, body?, text?, tags?, idempotencyKey?}"
-      response: "JSON receipt with message ID and status; client accepts id or messageId"
-      error: "Non-2xx is an error; response body is not exposed; redirects are disabled"
-      auth: "EKDSend API key in Authorization: Bearer"
+      path: "/v1/tasks"
+      request: "JSON CreateTask; required Idempotency-Key header; title 1-160 chars and description up to 20000"
+      response: "201 {task}; same-content replay returns 200 with Idempotency-Replayed: true"
+      error: "400, 401, 409, 413, 415, 500 using application/problem+json"
+      auth: "Owner session cookie or API bearer token"
     target_contract:
-      method: "POST /api/v1/send via EKDSend client with validated email payload and idempotency key"
-      notes: "Use the existing SweetLife Go client contract as the integration reference; read the API key from a protected file and never log it or message bodies."
+      method: "POST /v1/tasks"
+      notes: "Keep tenant scoping, request-hash idempotency, task response shape, and replay status/header."
+    semantic_divergence: []
+
+  - name: "Task listing and lookup"
+    unit: task-api
+    type: rest
+    stability: must_preserve
+    source_loc: internal/httpapi/server.go:70
+    contract:
+      method: "GET"
+      path: "/v1/tasks and /v1/tasks/{id}"
+      request: "List accepts limit 1-100 (default 25) and cursor; lookup path id is UUID"
+      response: "List {tasks, next_cursor?}; lookup {task}"
+      error: "400 invalid query/id; 401 unauthorized; 404 absent task; 500 storage failure"
+      auth: "Owner session cookie or API bearer token"
+    target_contract:
+      method: "GET /v1/tasks; GET /v1/tasks/{id}"
+      notes: "Keep tenant-scoped ordering, cursor shape, response shape, and problem errors."
+    semantic_divergence: []
+
+  - name: "Chat message creation"
+    unit: chat-api
+    type: rest
+    stability: must_preserve
+    source_loc: internal/httpapi/server.go:72
+    contract:
+      method: "POST"
+      path: "/v1/chat/messages"
+      request: "JSON with exactly one of content or audio_base64; optional conversation_id; required Idempotency-Key; audio is RIFF/WAVE up to 2 MiB"
+      response: "201 {conversation, message}; exact replay returns 200 with Idempotency-Replayed: true"
+      error: "400, 401, 404, 409, 413, 415, 500, 503 using application/problem+json"
+      auth: "Owner session cookie or API bearer token"
+    target_contract:
+      method: "POST /v1/chat/messages"
+      notes: "Preserve text/audio exclusivity, tenant scoping, idempotency, and existing JSON shape."
+    semantic_divergence:
+      - field: "audio_base64"
+        issue: "The JSON transport carries standard base64 for WAV bytes; clients must encode/decode bytes consistently."
+        source_loc: internal/httpapi/chat.go:256
+
+  - name: "Conversation and message history"
+    unit: chat-api
+    type: rest
+    stability: must_preserve
+    source_loc: internal/httpapi/server.go:73
+    contract:
+      method: "GET"
+      path: "/v1/chat/conversations; /v1/chat/conversations/{id}; /v1/chat/conversations/{id}/messages"
+      request: "Cursor pagination with limit 1-100; UUID conversation id"
+      response: "Conversation page, conversation object, or chronologically ordered message page"
+      error: "400 invalid query/id; 401 unauthorized; 404 missing conversation; 500 storage failure"
+      auth: "Owner session cookie or API bearer token"
+    target_contract:
+      method: "GET /v1/chat/conversations[/{id}[/messages]]"
+      notes: "Preserve tenant isolation, response schemas, ordering, and cursor semantics."
+    semantic_divergence: []
+
+  - name: "Worker job API"
+    unit: worker-api
+    type: rest
+    stability: must_preserve
+    source_loc: internal/httpapi/server.go:75
+    contract:
+      method: "POST"
+      path: "/v1/worker/{kind}/jobs/claim; /{id}/complete; /{id}/fail"
+      request: "Role kind agent or speech; worker_id; result output or bounded failure code"
+      response: "Claim returns 200 {job} or 204 empty; complete/fail return 204 empty"
+      error: "400 invalid input; 401 invalid role token; 404 absent job; 409 lease conflict; 503 role unconfigured"
+      auth: "Separate bearer token per worker role"
+    target_contract:
+      method: "POST /v1/worker/{kind}/jobs/{operation}"
+      notes: "Preserve role-scoped credentials, lease semantics, status codes, JSON fields, and retry transitions."
+    semantic_divergence:
+      - field: "audio"
+        issue: "Go encoding/json serializes []byte as standard base64; the Spark Python worker validates and decodes that base64 string."
+        source_loc: internal/chat/chat.go:62
+
+  - name: "EKDSend transactional email adapter"
+    unit: auth-api
+    type: rest
+    stability: must_preserve
+    source_loc: internal/email/client.go:101
+    contract:
+      method: "POST"
+      path: "Configured EKDSend API origin + /send"
+      request: "Bearer-authenticated JSON email payload with to/from/subject/body/text/tags and deterministic idempotencyKey"
+      response: "JSON must contain id or messageId; status or success may be present"
+      error: "Non-2xx, invalid JSON, oversized response, or missing message identity is a send failure; redirects are not followed"
+      auth: "EKDSend API key as Bearer token; HTTPS except loopback development"
+    target_contract:
+      method: "POST {EKDSEND_API_URL}/send"
+      notes: "Keep the request fields, idempotency key derivation, bounded response, and failure behavior."
+    semantic_divergence: []
+
+  - name: "Local Ollama inference"
+    unit: agent-worker
+    type: rest
+    stability: must_preserve
+    source_loc: internal/worker/agent.go:197
+    contract:
+      method: "GET and POST"
+      path: "GET /api/tags; POST /api/chat on loopback Ollama endpoint"
+      request: "Chat request carries configured model, system prompt, conversation messages, stream=false, num_predict=1024, temperature=0.2"
+      response: "GET tags must include the installed model; POST returns message.content"
+      error: "Worker refuses non-loopback, already-running unverified service, missing local model, non-200, malformed, or empty response"
+      auth: "Loopback-only endpoint; no remote model or registry fallback"
+    target_contract:
+      method: "Ollama-compatible GET /api/tags and POST /api/chat"
+      notes: "Preserve local-only model validation, payload bounds/settings, and refusal behavior."
     semantic_divergence: []

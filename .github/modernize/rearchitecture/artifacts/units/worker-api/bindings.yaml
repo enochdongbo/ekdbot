@@ -1,0 +1,27 @@
+unit: worker-api
+bindings:
+  - type: route-declaration
+    name: "POST /v1/worker/{agent|speech}/jobs/claim"
+    source_loc: internal/httpapi/server.go:75
+    target: "Server.claimWorkerJob"
+    must_appear_in_target: true
+    notes: "Authentication uses a token specific to the agent or speech role."
+  - type: route-declaration
+    name: "POST /v1/worker/{agent|speech}/jobs/{id}/{complete|fail}"
+    source_loc: internal/httpapi/server.go:75
+    target: "Server.completeWorkerJob and Server.failWorkerJob"
+    must_appear_in_target: true
+    notes: "Job leases last six minutes; output and identifiers are bounded."
+runtime_config:
+  - key: "EKDBOT_AGENT_WORKER_TOKEN or EKDBOT_AGENT_WORKER_TOKEN_FILE"
+    source_loc: internal/config/config.go:50
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "When set, the token must contain at least 32 bytes."
+  - key: "EKDBOT_SPEECH_WORKER_TOKEN or EKDBOT_SPEECH_WORKER_TOKEN_FILE"
+    source_loc: internal/config/config.go:56
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "When set, the token must contain at least 32 bytes."

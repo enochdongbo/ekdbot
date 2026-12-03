@@ -1,74 +1,278 @@
 modules:
-  - name: authenticated-chat
-    kind: mixin
-    source_loc: "../ekdbot-vercel-source-review/app/_components/authenticated-agent-chat.tsx:6"
-    used_by_units: [chat-home, chat-new-session, chat-resume-session]
+  - name: static-site-handler
+    kind: utility
+    source_loc: internal/website/handler.go:33
+    used_by_units: [browser-workspace, api-process]
     fields:
-      - name: AuthenticatedAgentChat
-        type: "React async component with optional sessionId and sessionless props"
-      - name: AccountControl
-        type: "React component receiving email, image, and name"
-      - name: SignIn
-        type: "React component"
-    god_class: false
-    split_candidate: false
-    migration_strategy: extract
-    notes: "Shared route gate; development bypasses authentication, production renders SignIn without a session and account controls with a session."
-
-  - name: agent-chat-ui
-    kind: mixin
-    source_loc: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:40"
-    used_by_units: [chat-home, chat-new-session, chat-resume-session]
-    fields:
-      - name: AgentChat
-        type: "React component with optional sessionId and sessionless props"
-      - name: useEveAgent
-        type: "Eve React hook"
-      - name: initialSession
-        type: "optional sessionId and streamIndex"
-      - name: resume
-        type: "boolean derived from sessionId"
-      - name: send
-        type: "text or message-parts submission; uses steer policy during an open turn"
-      - name: cancel
-        type: "asynchronous active-turn cancellation"
-      - name: respond
-        type: "asynchronous interaction-answer submission"
-    god_class: false
-    split_candidate: false
-    migration_strategy: extract
-    notes: "Shared conversation UI and streaming state; includes file attachments, pending activity, interaction questions, cancellation, error display, and route replacement."
-
-  - name: auth-session
-    kind: config
-    source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:35"
-    used_by_units: [chat-home, chat-new-session, chat-resume-session, auth-api, agent-runtime]
-    fields:
-      - name: auth
-        type: "BetterAuth instance"
-      - name: session
-        type: "eight-hour cookie-cached session with refresh disabled"
-      - name: getAllowedHosts
-        type: "function returning development or configured Vercel deployment hosts"
-      - name: socialProviders.vercel
-        type: "Vercel OAuth provider"
-    god_class: false
-    split_candidate: false
-    migration_strategy: extract
-    notes: "Authentication configuration is shared by the auth API, route gate, and Eve channel; the entire provider/session implementation is replaced."
-
-  - name: runtime-config
-    kind: config
-    source_loc: "internal/config/config.go:20"
-    used_by_units: [api-process, migration-cli]
-    fields:
-      - name: Load
-        type: "func() (Config, error)"
-      - name: Config
-        type: "loopback listen address, database URL, API token, tenant ID, actor ID"
-      - name: ReadDatabaseURL
-        type: "func() (string, error)"
+      - name: New
+        type: "func() (http.Handler, error)"
+      - name: NewWithFS
+        type: "func(fs.FS) http.Handler"
+      - name: ServeHTTP
+        type: "func(http.ResponseWriter, *http.Request)"
     god_class: false
     split_candidate: false
     migration_strategy: wrap
-    notes: "Runtime and migration commands share protected credential-file handling and PostgreSQL URL validation."
+    notes: "The API process constructs this handler; it serves embedded SvelteKit assets to browser requests."
+
+  - name: api-server-runtime
+    kind: utility
+    source_loc: internal/httpapi/server.go:18
+    used_by_units: [auth-api, task-api, chat-api, worker-api, api-process]
+    fields:
+      - name: Server
+        type: "HTTP handler state containing repositories, auth service, tokens, frontend, and logger"
+      - name: Options
+        type: "struct of optional login/chat repositories, worker tokens, frontend, and cookie settings"
+      - name: New
+        type: "func(task.Repository, string, auth.Principal, *slog.Logger) *Server"
+      - name: NewWithOptions
+        type: "func(task.Repository, string, auth.Principal, *slog.Logger, Options) *Server"
+      - name: Handler
+        type: "func(*Server) http.Handler"
+      - name: requireBearer
+        type: "func(*Server, http.Handler) http.Handler"
+      - name: withRequestID
+        type: "func(*Server, http.Handler) http.Handler"
+      - name: health
+        type: "func(*Server, http.ResponseWriter, *http.Request)"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Shared route registration, request identity, auth middleware, and readiness handling."
+
+  - name: request-context-auth
+    kind: utility
+    source_loc: internal/auth/bearer.go:10
+    used_by_units: [task-api, chat-api, worker-api]
+    fields:
+      - name: Principal
+        type: "struct{TenantID string; ActorID string}"
+      - name: ValidateBearer
+        type: "func(string, string) bool"
+      - name: WithPrincipal
+        type: "func(context.Context, Principal) context.Context"
+      - name: PrincipalFromContext
+        type: "func(context.Context) (Principal, bool)"
+    god_class: false
+    split_candidate: false
+    migration_strategy: copy
+    notes: "Bearer token comparison and request-scoped principal propagation."
+
+  - name: postgres-pool
+    kind: store
+    source_loc: internal/store/postgres.go:16
+    used_by_units: [auth-api, task-api, chat-api, worker-api, api-process]
+    fields:
+      - name: Postgres
+        type: "struct owning a pgxpool.Pool and implementing task, auth, and chat repository methods"
+      - name: pool
+        type: "*pgxpool.Pool"
+      - name: NewPostgres
+        type: "func(context.Context, string) (*Postgres, error)"
+      - name: Close
+        type: "func(*Postgres)"
+      - name: Ping
+        type: "func(*Postgres, context.Context) error"
+      - name: Create
+        type: "task repository create with idempotent replay"
+      - name: Get
+        type: "tenant-scoped task lookup"
+      - name: List
+        type: "tenant-scoped task cursor listing"
+      - name: CreateMagicLink
+        type: "owner magic-link token upsert with cooldown"
+      - name: DeleteMagicLink
+        type: "remove an unsent magic-link token"
+      - name: ConsumeMagicLink
+        type: "atomically consume a magic link and create an auth session"
+      - name: GetSession
+        type: "lookup a non-expired session by token hash"
+      - name: RevokeSession
+        type: "delete a session by token hash"
+      - name: CreateMessage
+        type: "tenant-scoped idempotent chat message creation"
+      - name: ListConversations
+        type: "tenant-scoped conversation cursor listing"
+      - name: GetConversation
+        type: "tenant-scoped conversation lookup"
+      - name: ListMessages
+        type: "conversation-scoped message cursor listing"
+      - name: ClaimJob
+        type: "role-specific job claim with lease"
+      - name: CompleteJob
+        type: "role-specific worker job completion"
+      - name: FailJob
+        type: "role-specific worker retry/failure transition"
+    god_class: true
+    split_candidate: true
+    migration_strategy: split
+    notes: "The shared Postgres receiver implements separate task, auth, and chat persistence operations across store files; design should consider repository boundaries without assuming a target split."
+
+  - name: request-shared-helpers
+    kind: utility
+    source_loc: internal/httpapi/tasks.go:21
+    used_by_units: [auth-api, task-api, chat-api, worker-api]
+    fields:
+      - name: problem
+        type: "HTTP problem-details response struct"
+      - name: validIdempotencyKey
+        type: "func(string) bool"
+      - name: writeJSON
+        type: "func(http.ResponseWriter, int, any)"
+      - name: writeProblem
+        type: "func(http.ResponseWriter, *http.Request, int, string, string, string)"
+      - name: parseLimit
+        type: "func(string) (int, error)"
+      - name: requestIDFromContext
+        type: "func(context.Context) string"
+      - name: methodNotAllowed
+        type: "write 405 problem response with Allow header"
+      - name: storageError
+        type: "write/log a non-sensitive 500 problem response"
+    god_class: false
+    split_candidate: false
+    migration_strategy: extract
+    notes: "Package-level response and request-validation helpers are shared by independent HTTP handlers."
+
+  - name: task-pagination
+    kind: dto
+    source_loc: internal/task/cursor.go:14
+    used_by_units: [task-api, chat-api]
+    fields:
+      - name: Cursor
+        type: "struct{CreatedAt time.Time; ID string}"
+      - name: EncodeCursor
+        type: "func(Cursor) (string, error)"
+      - name: DecodeCursor
+        type: "func(string) (*Cursor, error)"
+    god_class: false
+    split_candidate: false
+    migration_strategy: copy
+    notes: "Base64url JSON cursor is shared between task and chat collection endpoints."
+
+  - name: chat-domain
+    kind: dto
+    source_loc: internal/chat/chat.go:35
+    used_by_units: [chat-api, worker-api, agent-worker]
+    fields:
+      - name: Repository
+        type: "chat persistence interface"
+      - name: Conversation
+        type: "conversation JSON DTO"
+      - name: Message
+        type: "chat message JSON DTO"
+      - name: CreateInput
+        type: "text/audio message input"
+      - name: Job
+        type: "worker job with context messages or audio bytes"
+      - name: ContextMessage
+        type: "role/content pair"
+      - name: KindAgent
+        type: "string constant agent"
+      - name: KindSpeech
+        type: "string constant speech"
+      - name: StatusPending
+        type: "string constant pending"
+      - name: StatusLeased
+        type: "string constant leased"
+      - name: StatusCompleted
+        type: "string constant completed"
+      - name: StatusFailed
+        type: "string constant failed"
+      - name: MaxMessageCharacters
+        type: "integer constant 20000"
+      - name: MaxAudioBytes
+        type: "integer constant 2097152"
+      - name: ErrNotFound
+        type: "error sentinel for missing conversation/message"
+      - name: ErrIdempotencyConflict
+        type: "error sentinel for idempotency-key content mismatch"
+      - name: ErrJobConflict
+        type: "error sentinel for a job not leased to the worker"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Shared chat DTOs and job-kind values cross the API/store boundary and the Go agent worker."
+
+  - name: chat-persistence
+    kind: store
+    source_loc: internal/store/chat.go:19
+    used_by_units: [chat-api, worker-api]
+    fields:
+      - name: CreateMessage
+        type: "tenant-scoped idempotent message creation"
+      - name: ListConversations
+        type: "tenant-scoped cursor listing"
+      - name: GetConversation
+        type: "tenant-scoped conversation lookup"
+      - name: ListMessages
+        type: "conversation-scoped cursor listing"
+      - name: ClaimJob
+        type: "role-specific job claim with lease"
+      - name: CompleteJob
+        type: "role-specific job completion"
+      - name: FailJob
+        type: "role-specific retry/failure transition"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Transactional conversation/message persistence and the worker queue currently share one repository implementation."
+
+  - name: runtime-config
+    kind: config
+    source_loc: internal/config/config.go:16
+    used_by_units: [api-process, agent-worker, migration-cli, database-create-cli]
+    fields:
+      - name: Config
+        type: "validated API runtime configuration"
+      - name: ListenAddr
+        type: "string"
+      - name: DatabaseURL
+        type: "string"
+      - name: APIToken
+        type: "string"
+      - name: AgentWorkerToken
+        type: "string"
+      - name: SpeechWorkerToken
+        type: "string"
+      - name: TenantID
+        type: "string"
+      - name: ActorID
+        type: "string"
+      - name: OwnerEmail
+        type: "string"
+      - name: PublicURL
+        type: "string"
+      - name: EmailAPIKey
+        type: "string"
+      - name: EmailAPIURL
+        type: "string"
+      - name: EmailFrom
+        type: "string"
+      - name: LoadLocalEnv
+        type: "func() error"
+      - name: Load
+        type: "func() (Config, error)"
+      - name: ReadDatabaseURL
+        type: "func() (string, error)"
+      - name: ReadOptionalSecret
+        type: "func(string, string) (string, error)"
+    god_class: false
+    split_candidate: false
+    migration_strategy: extract
+    notes: "Centralizes environment parsing, secret-file checks, PostgreSQL TLS requirements, and listener validation."
+
+  - name: id-generation
+    kind: utility
+    source_loc: internal/ident/uuid.go:10
+    used_by_units: [api-process, task-api, chat-api, worker-api]
+    fields:
+      - name: NewUUID
+        type: "func() (string, error)"
+      - name: IsUUID
+        type: "func(string) bool"
+    god_class: false
+    split_candidate: false
+    migration_strategy: copy
+    notes: "Shared UUID generation and validation helpers."

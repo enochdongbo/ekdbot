@@ -1,0 +1,46 @@
+unit: worker-api
+side_effects:
+  - source_loc: internal/httpapi/worker.go:94
+    effect: "Claims one eligible job of the requested role, assigns a worker lease, and returns bounded conversation context or audio."
+    must_preserve: true
+  - source_loc: internal/httpapi/worker.go:116
+    effect: "Completes jobs by saving an assistant reply or converting a speech message to pending agent work and clearing the audio payload."
+    must_preserve: true
+  - source_loc: internal/httpapi/worker.go:141
+    effect: "Records failed work, returns eligible work to pending, and marks exhausted work failed after three attempts."
+    must_preserve: true
+branches:
+  - source_loc: internal/httpapi/worker.go:49
+    condition: "Role-specific worker token is missing or does not match the bearer credential."
+    behavior: "Returns HTTP 503 when unconfigured, otherwise HTTP 401 with WWW-Authenticate."
+    must_preserve: true
+  - source_loc: internal/httpapi/worker.go:94
+    condition: "No eligible job is available."
+    behavior: "Returns HTTP 204 with no body."
+    must_preserve: true
+  - source_loc: internal/store/chat.go:254
+    condition: "Another unexpired job is leased in the same conversation."
+    behavior: "The candidate job is not claimed, preserving one active worker job per conversation."
+    must_preserve: true
+  - source_loc: internal/store/chat.go:367
+    condition: "Lease no longer belongs to the completing worker or role."
+    behavior: "Returns a job conflict; missing job returns not found."
+    must_preserve: true
+error_paths:
+  - source_loc: internal/httpapi/worker.go:116
+    trigger: "Worker body is malformed, oversized, has unsupported content type, or output/worker identifiers fail validation."
+    outcome: "Returns HTTP 400 or 413/415 with a problem response."
+    contract: "application/problem+json."
+    must_preserve: true
+  - source_loc: internal/httpapi/worker.go:141
+    trigger: "A job is missing, is no longer leased to this worker, or persistence fails."
+    outcome: "Returns HTTP 404, 409, or 500, respectively."
+    contract: "application/problem+json."
+    must_preserve: true
+concurrency:
+  model: sync
+  tx_boundary:
+    source_loc: internal/store/chat.go:254
+    scope: "Job expiry, row selection with SKIP LOCKED, worker lease update, and agent context loading are committed together; completion and failure transitions also use transactions."
+    isolation: "PostgreSQL transaction; exact isolation level is not explicitly set."
+    must_preserve: true

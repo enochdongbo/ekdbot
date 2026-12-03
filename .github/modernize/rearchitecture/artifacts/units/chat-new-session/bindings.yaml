@@ -1,9 +1,0 @@
-unit: chat-new-session
-bindings:
-  - type: route-declaration
-    name: "Next.js app/s/page.tsx"
-    source_loc: "../ekdbot-vercel-source-review/app/s/page.tsx:3"
-    target: "AuthenticatedAgentChat(sessionless=true)"
-    must_appear_in_target: true
-    notes: "This route opens an empty composer and creates an Eve session only after submission."
-runtime_config: []

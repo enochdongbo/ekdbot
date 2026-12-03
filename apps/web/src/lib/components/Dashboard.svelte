@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createTask, listTasks, signOut } from "../api";
   import type { CreateTaskInput, Task } from "../types";
+  import BackgroundWork from "./BackgroundWork.svelte";
   import ChatWorkspace from "./ChatWorkspace.svelte";
   import TaskForm from "./TaskForm.svelte";
   import TaskList from "./TaskList.svelte";
@@ -11,7 +12,7 @@
   } = $props();
 
   let tasks = $state<Task[]>([]);
-  let activeTab = $state<"chat" | "tasks">("chat");
+  let activeTab = $state<"chat" | "tasks" | "background">("chat");
   let tasksLoaded = $state(false);
   let nextCursor = $state("");
   let loading = $state(true);
@@ -65,15 +66,16 @@
     }
   }
 
-  function showTasks() {
-    activeTab = "tasks";
-    if (!tasksLoaded) void loadTasks();
+  function selectTab(tab: "chat" | "tasks" | "background") {
+    activeTab = tab;
+    errorMessage = "";
+    if (tab === "tasks" && !tasksLoaded) void loadTasks();
   }
 </script>
 
-<main class="min-h-screen">
-  <header class="border-b border-slate-200/80 bg-white/80">
-    <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+<main class="flex h-dvh min-h-[34rem] flex-col overflow-hidden bg-slate-50">
+  <header class="z-10 shrink-0 border-b border-slate-200 bg-white">
+    <div class="flex w-full items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
       <div class="flex items-center gap-3">
         <div class="grid size-10 place-items-center rounded-xl bg-emerald-800 text-white"><span class="font-semibold">E</span></div>
         <div>
@@ -86,15 +88,22 @@
           <button
             class={`rounded-md px-3 py-2 text-xs font-semibold transition ${activeTab === "chat" ? "bg-emerald-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}
             aria-current={activeTab === "chat" ? "page" : undefined}
-            onclick={() => (activeTab = "chat")}
+            onclick={() => selectTab("chat")}
             type="button"
           >Chat</button>
           <button
             class={`rounded-md px-3 py-2 text-xs font-semibold transition ${activeTab === "tasks" ? "bg-emerald-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}
             aria-current={activeTab === "tasks" ? "page" : undefined}
-            onclick={showTasks}
+            onclick={() => selectTab("tasks")}
             type="button"
-          >Task inbox</button>
+          >Inbox</button>
+          <button
+            class={`rounded-md px-3 py-2 text-xs font-semibold transition ${activeTab === "background" ? "bg-emerald-800 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+            aria-current={activeTab === "background" ? "page" : undefined}
+            onclick={() => selectTab("background")}
+            title="Background work"
+            type="button"
+          >Work</button>
         </nav>
         <span class="hidden max-w-56 truncate text-xs text-slate-600 sm:inline">{email}</span>
         <button
@@ -107,48 +116,53 @@
     </div>
   </header>
 
-  <div class="mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
-    <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+  <div class="flex min-h-0 flex-1 flex-col px-4 py-4 sm:px-6 lg:px-8">
+    <div class="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Workspace</p>
-        <h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-950">{activeTab === "chat" ? "Chat workspace" : "Task inbox"}</h1>
-        <p class="mt-2 max-w-xl text-sm leading-6 text-slate-600">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Workspace</p>
+        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-950">
+          {activeTab === "chat" ? "Chat" : activeTab === "tasks" ? "Task inbox" : "Background work"}
+        </h1>
+        <p class="mt-1 max-w-3xl text-sm leading-5 text-slate-600">
           {activeTab === "chat"
-            ? "Start a typed or voice conversation. Local workers handle coding responses and speech transcription."
-            : "Capture and review work items in your EKDBot queue."}
-        </p>
-      </div>
-      <div class="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3">
-        <p class="text-xs font-medium text-emerald-900">Session status</p>
-        <p class="mt-1 flex items-center gap-2 text-sm font-semibold text-emerald-950">
-          <span aria-hidden="true" class="size-2 rounded-full bg-emerald-500"></span>
-          Signed in
+            ? "Talk with your local assistants. Send a message or start speaking; your conversation stays here."
+            : activeTab === "tasks"
+              ? "Capture and review work items. Items here are stored for planning and are not run automatically."
+              : "Queue assistant requests, then follow their status and response while the worker processes them."}
         </p>
       </div>
     </div>
 
     {#if errorMessage}
-      <div class="mb-6 flex items-start justify-between gap-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+      <div class="mb-3 flex shrink-0 items-start justify-between gap-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
         <p>{errorMessage}</p>
-        <button class="shrink-0 font-semibold underline" onclick={() => void loadTasks()} type="button">Retry</button>
+        {#if activeTab === "tasks"}
+          <button class="shrink-0 font-semibold underline" onclick={() => void loadTasks()} type="button">Retry</button>
+        {/if}
       </div>
     {/if}
 
     {#if activeTab === "chat"}
       <ChatWorkspace />
-    {:else}
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
-        <TaskList
-          {tasks}
-          {loading}
-          {loadingMore}
-          {nextCursor}
-          onRefresh={() => void loadTasks()}
-          onLoadMore={() => void loadTasks(nextCursor, true)}
-        />
-        <TaskForm submitting={submittingTask} onCreate={submitTask} />
+    {:else if activeTab === "tasks"}
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <div class="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
+          <TaskList
+            {tasks}
+            {loading}
+            {loadingMore}
+            {nextCursor}
+            onRefresh={() => void loadTasks()}
+            onLoadMore={() => void loadTasks(nextCursor, true)}
+          />
+          <TaskForm submitting={submittingTask} onCreate={submitTask} />
+        </div>
+        <footer class="mt-8 border-t border-slate-200 pt-5 text-xs leading-5 text-slate-500">
+          Items in this inbox are for capture and planning. Use Background work to request an assistant-generated response.
+        </footer>
       </div>
-      <footer class="mt-8 border-t border-slate-200 pt-5 text-xs leading-5 text-slate-500">The task inbox remains available for queued work items.</footer>
+    {:else}
+      <BackgroundWork />
     {/if}
   </div>
 </main>

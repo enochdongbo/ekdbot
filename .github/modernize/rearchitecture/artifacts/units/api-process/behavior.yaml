@@ -1,21 +1,35 @@
 unit: api-process
 side_effects:
-  - source_loc: "cmd/api/main.go:26"
-    effect: "Load protected runtime credentials, connect to PostgreSQL, and start the HTTP server."
+  - source_loc: cmd/api/main.go:30
+    effect: "Loads local environment configuration, validates required settings, opens PostgreSQL, constructs auth/email/chat services, embeds the web app, and starts the HTTP server."
     must_preserve: true
-  - source_loc: "cmd/api/main.go:54"
-    effect: "On SIGINT or SIGTERM, stop accepting requests and shut down within a ten-second timeout."
+  - source_loc: cmd/api/main.go:73
+    effect: "Handles SIGINT/SIGTERM by initiating graceful HTTP shutdown with a ten-second timeout."
     must_preserve: true
 branches:
-  - source_loc: "internal/config/config.go:20"
-    condition: "Required configuration or protected credential file is invalid"
-    behavior: "Fail startup with an error; do not select an insecure fallback."
+  - source_loc: internal/config/config.go:240
+    condition: "EKDBOT_LISTEN_ADDR is unset and PORT is set."
+    behavior: "Binds to the platform-provided port; otherwise defaults to loopback 127.0.0.1:8080."
+    must_preserve: true
+  - source_loc: cmd/api/main.go:47
+    condition: "Email API key is configured."
+    behavior: "Constructs the email client; when absent, email sign-in service reports not ready."
     must_preserve: true
 error_paths:
-  - source_loc: "cmd/api/main.go:34"
-    trigger: "PostgreSQL pool creation or initial ping fails"
-    outcome: "Stop startup and return the error to the process entrypoint."
-    contract: "Non-zero process exit; no listening service."
+  - source_loc: cmd/api/main.go:30
+    trigger: "Configuration, database, mail client, embedded frontend, or server startup fails."
+    outcome: "Logs the API stop error and exits non-zero."
+    contract: "Process startup fails; no success-shaped fallback."
+    must_preserve: true
+  - source_loc: cmd/api/main.go:81
+    trigger: "Graceful shutdown fails or the server exits unexpectedly."
+    outcome: "Returns the error from run and exits non-zero."
+    contract: "Process exit status indicates failure."
     must_preserve: true
 concurrency:
-  model: async
+  model: goroutine
+  tx_boundary:
+    source_loc: cmd/api/main.go:37
+    scope: "Startup PostgreSQL pool creation is bounded by a ten-second context; request transactions are owned by store methods."
+    isolation: "Not specified by the process entrypoint."
+    must_preserve: true

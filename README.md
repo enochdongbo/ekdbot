@@ -49,7 +49,7 @@ repository or in `.env.example`.
 | `EKDSEND_API_URL` | No | EKDSend API base URL; defaults to `https://es.ekddigital.com/api/v1`. |
 | `EKDBOT_PUBLIC_URL` | No | Public origin used in email links; defaults to `https://ekdbot.ekddigital.com`. |
 | `EKDBOT_API_TOKEN` | No | Optional machine-to-machine bearer token (at least 32 bytes). |
-| `EKDBOT_AGENT_WORKER_TOKEN` | For Dongbo worker | Dedicated bearer credential for the coding worker (at least 32 bytes). |
+| `EKDBOT_AGENT_WORKER_TOKEN` | For agent worker | Dedicated bearer credential for the coding worker (at least 32 bytes). |
 | `EKDBOT_SPEECH_WORKER_TOKEN` | For Spark worker | Dedicated bearer credential for the speech worker (at least 32 bytes). |
 | `EKDBOT_TENANT_ID` | No | Server-assigned tenant ID; defaults to `owner`. |
 | `EKDBOT_ACTOR_ID` | No | Server-assigned actor ID; defaults to `owner`. |
@@ -123,20 +123,41 @@ host exposes Ollama, SSH, PostgreSQL, or a worker API publicly. Use different
 random credentials for the two worker roles, configure them in Vercel's
 encrypted environment settings, and install the matching credential on each
 worker using a protected file (mode `0600`). Workers do not need `DATABASE_URL`.
+The intended placement is the agent worker on Spark and coding inference on
+Dongbo. The worker reaches Dongbo through a private, authenticated HTTPS model
+endpoint; this repository does not create that network route or proxy.
 
-On Dongbo, run the Go agent worker from a checkout of this repository:
+On Spark, run the Go agent worker from a checkout of this repository:
 
 ```sh
 export EKDBOT_API_URL=https://ekdbot.ekddigital.com
 export EKDBOT_AGENT_WORKER_TOKEN_FILE=/path/to/protected/agent-token
+export EKDBOT_WORKER_ID=spark-agent
+export EKDBOT_OLLAMA_URL=https://your-private-dongbo-model-endpoint
+export EKDBOT_OLLAMA_API_TOKEN_FILE=/path/to/protected/dongbo-model-token
+export EKDBOT_OLLAMA_MODEL=qwen3-coder:30b
 go run ./cmd/agent-worker
 ```
 
-The worker polls while idle, starts the configured loopback-only
-`/data/dongbo/bin/ollama-serve.sh` only when a chat job arrives, requires the
-local `qwen3-coder:30b` tag to already be installed, then stops the service
-after responding. The launcher pins inference to Dongbo GPU 3. The worker has
-no repository checkout or code-execution tools.
+The remote model endpoint must use a certificate trusted by Spark and enforce
+the configured bearer token. Keep it reachable only through the private
+network; do not expose Ollama directly or disable TLS verification. The worker
+rejects remote HTTP and redirects. Stop any previous Dongbo agent-worker
+process before enabling this Spark worker so job placement is predictable.
+The Spark worker has no repository checkout or code-execution tools.
+
+For local development or the existing single-host mode, omit the model-token
+variable and keep `EKDBOT_OLLAMA_URL` on loopback. The worker then starts the
+configured `/data/dongbo/bin/ollama-serve.sh` only when a chat job arrives,
+requires the `qwen3-coder:30b` model to already be installed, and stops the
+service after responding. It refuses to use an already-listening unverified
+local Ollama process or pull a model from a registry.
+
+The workspace's **Background work** tab creates durable assistant requests in
+the chat queue and shows queued/running/completed/failed status with the
+response. At most eight agent requests may be pending or running for a tenant;
+the API returns HTTP 429 when the queue is full. This is analysis/drafting only:
+the worker cannot inspect a repository, execute commands, or modify files.
 
 On Spark, run the speech worker with the existing `baidu-unlimited-ocr`
 environment, which has CUDA-enabled PyTorch/Transformers and the downloaded
@@ -168,7 +189,8 @@ rather than being copied into the app or deployment.
 - `POST /v1/tasks` — create a pending task; requires `Idempotency-Key`.
 - `GET /v1/tasks?limit=25&cursor=...` — list tasks for the configured tenant.
 - `GET /v1/tasks/{id}` — retrieve one task for the configured tenant.
-- `POST /v1/chat/messages` — create an idempotent text or voice message.
+- `POST /v1/chat/messages` — create an idempotent text or voice message; agent
+  jobs are bounded to eight pending/running requests per tenant.
 - `GET /v1/chat/conversations?limit=25&cursor=...` — list conversations.
 - `GET /v1/chat/conversations/{id}` — retrieve a conversation.
 - `GET /v1/chat/conversations/{id}/messages?limit=100&cursor=...` — list messages.

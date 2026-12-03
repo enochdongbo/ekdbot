@@ -1,0 +1,46 @@
+unit: chat-api
+side_effects:
+  - source_loc: internal/httpapi/chat.go:30
+    effect: "Creates a tenant-scoped conversation/message or appends to a supplied conversation and queues the message for an agent or speech worker."
+    must_preserve: true
+  - source_loc: internal/store/chat.go:19
+    effect: "Persists the user message, conversation update, and idempotency data atomically."
+    must_preserve: true
+  - source_loc: internal/store/chat.go:240
+    effect: "Expires stale pending/leased audio by marking the message failed and clearing audio data during chat reads."
+    must_preserve: true
+branches:
+  - source_loc: internal/httpapi/chat.go:256
+    condition: "Request supplies exactly one of text content or audio_base64."
+    behavior: "Validates text bounds or decodes bounded RIFF/WAVE audio; rejects both/neither and malformed content."
+    must_preserve: true
+  - source_loc: internal/httpapi/chat.go:50
+    condition: "Idempotency key is reused with changed request content."
+    behavior: "Returns HTTP 409; exact replay returns the existing conversation/message."
+    must_preserve: true
+  - source_loc: internal/httpapi/chat.go:66
+    condition: "Requested conversation does not exist for the tenant."
+    behavior: "Returns HTTP 404 without creating a message."
+    must_preserve: true
+  - source_loc: internal/httpapi/chat.go:98
+    condition: "Conversation or message listing has more rows than the requested page size."
+    behavior: "Returns a next cursor; message page results are presented in chronological order."
+    must_preserve: true
+error_paths:
+  - source_loc: internal/httpapi/chat.go:30
+    trigger: "Chat repository is not configured."
+    outcome: "Returns HTTP 503."
+    contract: "application/problem+json."
+    must_preserve: true
+  - source_loc: internal/httpapi/chat.go:30
+    trigger: "Request body is malformed/oversized, invalid audio/text, or has unsupported content type."
+    outcome: "Returns HTTP 400, 413, or 415."
+    contract: "application/problem+json includes the request ID."
+    must_preserve: true
+concurrency:
+  model: sync
+  tx_boundary:
+    source_loc: internal/store/chat.go:19
+    scope: "Message idempotency lookup, optional conversation creation, user-message insertion, and conversation timestamp update are atomic."
+    isolation: "PostgreSQL transaction; exact isolation level is not explicitly set."
+    must_preserve: true

@@ -261,30 +261,30 @@
   }
 </script>
 
-<div class="grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)]">
-  <aside class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/[0.03]">
+<div class="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-1">
+  <aside class="flex max-h-24 min-h-0 gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 lg:max-h-none lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:p-3">
     <button
-      class="w-full rounded-lg bg-emerald-800 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-900"
+      class="min-w-36 shrink-0 rounded-xl bg-emerald-800 px-4 py-3 text-left text-sm font-semibold text-white transition hover:bg-emerald-900 lg:w-full"
       onclick={startNewConversation}
       type="button"
-    >+ New conversation</button>
-    <div class="mt-5">
-      <h2 class="px-2 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">Recent conversations</h2>
+    >＋ New chat</button>
+    <div class="min-w-0 flex-1 lg:mt-5">
+      <h2 class="hidden px-2 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 lg:block">Recent conversations</h2>
       {#if loading}
-        <p class="px-2 py-5 text-xs text-slate-500">Loading conversations...</p>
+        <p class="hidden px-2 py-5 text-xs text-slate-500 lg:block">Loading conversations...</p>
       {:else if conversations.length === 0}
-        <p class="px-2 py-5 text-xs leading-5 text-slate-500">Your conversations will appear here.</p>
+        <p class="hidden px-2 py-5 text-xs leading-5 text-slate-500 lg:block">Your conversations will appear here.</p>
       {:else}
-        <ul class="mt-2 space-y-1">
+        <ul class="flex min-w-0 gap-2 lg:mt-2 lg:flex-col lg:gap-1">
           {#each conversations as conversation (conversation.id)}
-            <li>
+            <li class="min-w-36 shrink-0 lg:min-w-0">
               <button
-                class={`w-full rounded-lg px-3 py-2.5 text-left text-sm transition ${activeConversationID === conversation.id ? "bg-emerald-50 text-emerald-950" : "text-slate-700 hover:bg-slate-50"}`}
+                class={`w-full rounded-xl px-3 py-2.5 text-left text-sm transition ${activeConversationID === conversation.id ? "bg-emerald-50 text-emerald-950" : "text-slate-700 hover:bg-slate-50"}`}
                 onclick={() => void openConversation(conversation.id)}
                 type="button"
               >
                 <span class="block truncate font-medium">{conversation.title}</span>
-                <span class="mt-1 block text-[11px] text-slate-500">{formatDate(conversation.updated_at)}</span>
+                <span class="mt-1 hidden text-[11px] text-slate-500 lg:block">{formatDate(conversation.updated_at)}</span>
               </button>
             </li>
           {/each}
@@ -293,48 +293,57 @@
     </div>
   </aside>
 
-  <section class="flex min-h-[70vh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03]">
-    <header class="border-b border-slate-100 px-5 py-4 sm:px-7">
-      <p class="text-xs font-semibold uppercase tracking-[0.15em] text-emerald-700">EKDBot workspace</p>
-      <h2 class="mt-1 text-lg font-semibold text-slate-950">
-        {conversations.find((conversation) => conversation.id === activeConversationID)?.title ?? "Start a conversation"}
-      </h2>
-      <p class="mt-1 text-xs leading-5 text-slate-500">When connected, coding replies use Dongbo Qwen3-Coder and voice is transcribed locally on Spark. Workers cannot edit workspace files or run commands.</p>
+  <section aria-label="Chat conversation" class="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.04]">
+    <header class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+      <div class="min-w-0">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.15em] text-emerald-700">EKDBot · local assistants</p>
+        <h2 class="mt-0.5 truncate text-base font-semibold text-slate-950">
+          {conversations.find((conversation) => conversation.id === activeConversationID)?.title ?? "New conversation"}
+        </h2>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
+        <span class="rounded-full bg-indigo-50 px-3 py-1.5 text-[11px] font-medium text-indigo-800">Coding · Dongbo</span>
+        <span class="rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-medium text-emerald-800">Voice · Spark</span>
+      </div>
     </header>
 
     {#if errorMessage}
-      <div class="mx-5 mt-4 flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800 sm:mx-7" role="alert">
+      <div class="mx-4 mt-3 flex shrink-0 items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800 sm:mx-6" role="alert">
         <p>{errorMessage}</p>
         <button class="shrink-0 font-semibold underline" onclick={() => void loadConversations()} type="button">Retry</button>
       </div>
     {/if}
 
-    <div class="flex-1 space-y-5 overflow-y-auto px-5 py-6 sm:px-7">
+    <div class="min-h-0 flex-1 space-y-5 overflow-y-auto bg-slate-50/70 px-4 py-5 sm:px-8 sm:py-7">
       {#if olderCursor}
         <button
-          class="mx-auto block rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+          class="mx-auto block rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
           disabled={loadingOlder}
           onclick={() => void loadOlderMessages()}
           type="button"
         >{loadingOlder ? "Loading..." : "Load older messages"}</button>
       {/if}
       {#if messages.length === 0}
-        <div class="mx-auto flex min-h-64 max-w-lg flex-col items-center justify-center text-center">
-          <div class="grid size-12 place-items-center rounded-2xl bg-emerald-50 text-xl text-emerald-800" aria-hidden="true">E</div>
-          <h3 class="mt-4 text-base font-semibold text-slate-950">What would you like to work on?</h3>
-          <p class="mt-2 text-sm leading-6 text-slate-500">Type a question or use the microphone. EKDBot will respond in this conversation.</p>
+        <div class="mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center px-4 py-10 text-center">
+          <div class="grid size-14 place-items-center rounded-2xl bg-emerald-800 text-lg font-semibold text-white shadow-sm" aria-hidden="true">E</div>
+          <p class="mt-5 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Your workspace</p>
+          <h3 class="mt-2 text-2xl font-semibold tracking-tight text-slate-950">What can I help you with?</h3>
+          <p class="mt-3 max-w-lg text-sm leading-6 text-slate-600">Ask a question, share code for review, or start a voice conversation. Responses appear here as your local workers process them.</p>
         </div>
       {:else}
         {#each messages as message (message.id)}
-          <article class={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div class={`max-w-[90%] rounded-2xl px-4 py-3 sm:max-w-[80%] ${message.role === "user" ? "bg-emerald-800 text-white" : "border border-slate-200 bg-slate-50 text-slate-900"}`}>
+          <article class={`mx-auto flex w-full max-w-6xl ${message.role === "user" ? "justify-end" : "justify-start"}`}>
+            <div class={`w-fit max-w-[92%] rounded-2xl px-4 py-3 shadow-sm sm:max-w-[82%] ${message.role === "user" ? "bg-emerald-800 text-white" : "border border-slate-200 bg-white text-slate-900"}`}>
+              <p class={`mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${message.role === "user" ? "text-emerald-100" : "text-slate-500"}`}>
+                {message.role === "user" ? "You" : "EKDBot"}
+              </p>
               {#if message.content}
-                <p class="whitespace-pre-wrap break-words text-sm leading-6">{message.content}</p>
+                <p class="whitespace-pre-wrap break-words text-[15px] leading-7">{message.content}</p>
               {:else}
                 <p class="text-sm italic opacity-80">Voice message</p>
               {/if}
               {#if messageStatus(message)}
-                <p class={`mt-2 text-xs ${message.status === "failed" ? "text-rose-200" : "opacity-70"}`}>{messageStatus(message)}</p>
+                <p class={`mt-2 text-xs ${message.status === "failed" && message.role === "user" ? "text-rose-200" : "opacity-70"}`}>{messageStatus(message)}</p>
               {/if}
               <p class={`mt-2 text-[10px] ${message.role === "user" ? "text-emerald-100" : "text-slate-400"}`}>{formatDate(message.created_at)}</p>
             </div>
@@ -343,38 +352,40 @@
       {/if}
     </div>
 
-    <form class="border-t border-slate-100 p-4 sm:p-6" onsubmit={sendText}>
-      <label class="sr-only" for="chat-message">Message EKDBot</label>
-      <textarea
-        id="chat-message"
-        bind:value={draft}
-        class="min-h-24 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 text-slate-950 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/15"
-        disabled={sending || recording || sendingVoice}
-        maxlength="20000"
-        onkeydown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey) {
-            event.preventDefault();
-            void sendText();
-          }
-        }}
-        placeholder="Ask a question or describe what you want to work on..."
-        rows="3"
-      ></textarea>
-      <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-[11px] leading-5 text-slate-500">Voice clips are limited to 30 seconds; audio is removed after transcription.</p>
-        <div class="flex items-center gap-2">
-          <button
-            class={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${recording ? "border-rose-300 bg-rose-50 text-rose-800" : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}
-            aria-pressed={recording}
-            disabled={sending || sendingVoice}
-            onclick={() => (recording ? stopRecording() : void startRecording())}
-            type="button"
-          >{recording ? "Stop and send" : sendingVoice ? "Transcribing..." : "Use microphone"}</button>
-          <button
-            class="rounded-lg bg-emerald-800 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={sending || recording || sendingVoice || !draft.trim()}
-            type="submit"
-          >{sending ? "Sending..." : "Send"}</button>
+    <form class="shrink-0 border-t border-slate-200 bg-white p-3 sm:p-4" onsubmit={sendText}>
+      <div class="mx-auto max-w-6xl rounded-2xl border border-slate-300 bg-white p-2 shadow-sm transition focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-700/10">
+        <label class="sr-only" for="chat-message">Message EKDBot</label>
+        <textarea
+          id="chat-message"
+          bind:value={draft}
+          class="max-h-40 min-h-16 w-full resize-y bg-transparent px-3 py-2 text-[15px] leading-6 text-slate-950 placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
+          disabled={sending || recording || sendingVoice}
+          maxlength="20000"
+          onkeydown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              void sendText();
+            }
+          }}
+          placeholder="Message EKDBot..."
+          rows="2"
+        ></textarea>
+        <div class="flex flex-wrap items-center justify-between gap-2 px-2 pb-1">
+          <p class="text-[11px] text-slate-500">Local models · Enter to send · Shift + Enter for a new line</p>
+          <div class="flex items-center gap-2">
+            <button
+              class={`rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${recording ? "border-rose-300 bg-rose-50 text-rose-800" : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}
+              aria-pressed={recording}
+              disabled={sending || sendingVoice}
+              onclick={() => (recording ? stopRecording() : void startRecording())}
+              type="button"
+            >{recording ? "Stop recording" : sendingVoice ? "Transcribing..." : "Use microphone"}</button>
+            <button
+              class="rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={sending || recording || sendingVoice || !draft.trim()}
+              type="submit"
+            >{sending ? "Sending..." : "Send"}</button>
+          </div>
         </div>
       </div>
     </form>

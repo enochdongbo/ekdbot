@@ -25,8 +25,13 @@ type AgentConfig struct {
 	WorkerID     string
 	Model        string
 	OllamaURL    string
+	OllamaToken  string
 	OllamaLaunch string
 	Logger       *slog.Logger
+}
+
+type responseGenerator interface {
+	Generate(context.Context, []chat.ContextMessage) (string, error)
 }
 
 type ollamaMessage struct {
@@ -49,7 +54,7 @@ func RunAgent(ctx context.Context, config AgentConfig) error {
 		config.Logger = slog.Default()
 	}
 	if config.WorkerID == "" {
-		config.WorkerID = "dongbo-gpu3"
+		config.WorkerID = "spark-agent"
 	}
 	if config.Model == "" {
 		config.Model = "qwen3-coder:30b"
@@ -64,11 +69,11 @@ func RunAgent(ctx context.Context, config AgentConfig) error {
 	if err != nil {
 		return err
 	}
-	generator, err := newOllamaGenerator(config.OllamaURL, config.OllamaLaunch, config.Model)
+	generator, err := newConfiguredOllamaGenerator(config.OllamaURL, config.OllamaToken, config.OllamaLaunch, config.Model)
 	if err != nil {
 		return err
 	}
-	config.Logger.Info("Dongbo agent worker started", "worker_id", config.WorkerID, "model", config.Model)
+	config.Logger.Info("agent worker started", "worker_id", config.WorkerID, "model", config.Model)
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil
@@ -132,6 +137,20 @@ func newOllamaGenerator(endpoint, launcher, model string) (*ollamaGenerator, err
 	}, nil
 }
 
+func newConfiguredOllamaGenerator(endpoint, token, launcher, model string) (responseGenerator, error) {
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("parse Ollama URL: %w", err)
+	}
+	if parsed.Scheme == "http" && isLoopback(parsed.Hostname()) {
+		if strings.TrimSpace(token) != "" {
+			return nil, fmt.Errorf("do not configure a remote Ollama token for loopback inference")
+		}
+		return newOllamaGenerator(endpoint, launcher, model)
+	}
+	return newRemoteOllamaGenerator(endpoint, token, model)
+}
+
 func (g *ollamaGenerator) Generate(ctx context.Context, history []chat.ContextMessage) (string, error) {
 	address := strings.TrimPrefix(g.endpoint, "http://")
 	connection, err := net.DialTimeout("tcp", address, 500*time.Millisecond)
@@ -173,10 +192,57 @@ func (g *ollamaGenerator) Generate(ctx context.Context, history []chat.ContextMe
 		return "", fmt.Errorf("local Ollama model %q is not installed; refusing a registry pull", g.model)
 	}
 
+	return generateOllama(ctx, g.client, g.endpoint, g.model, "", history)
+}
+
+type remoteOllamaGenerator struct {
+	endpoint string
+	token    string
+	model    string
+	client   *http.Client
+}
+
+func newRemoteOllamaGenerator(endpoint, token, model string) (*remoteOllamaGenerator, error) {
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil ||
+		parsed.RawQuery != "" || parsed.Fragment != "" ||
+		(parsed.Path != "" && parsed.Path != "/") {
+		return nil, fmt.Errorf("remote Ollama URL must use HTTPS and cannot contain credentials, a path, query, or fragment")
+	}
+	if len(strings.TrimSpace(token)) < 32 {
+		return nil, fmt.Errorf("remote Ollama bearer token must contain at least 32 bytes")
+	}
+	if strings.TrimSpace(model) == "" {
+		return nil, fmt.Errorf("Ollama model is required")
+	}
+	return &remoteOllamaGenerator{
+		endpoint: strings.TrimRight(endpoint, "/"),
+		token:    strings.TrimSpace(token),
+		model:    model,
+		client: &http.Client{
+			Timeout:   5 * time.Minute,
+			Transport: &http.Transport{Proxy: nil},
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+	}, nil
+}
+
+func (g *remoteOllamaGenerator) Generate(ctx context.Context, history []chat.ContextMessage) (string, error) {
+	return generateOllama(ctx, g.client, g.endpoint, g.model, g.token, history)
+}
+
+func generateOllama(
+	ctx context.Context,
+	client *http.Client,
+	endpoint, model, token string,
+	history []chat.ContextMessage,
+) (string, error) {
 	messages := make([]ollamaMessage, 0, len(history)+1)
 	messages = append(messages, ollamaMessage{
 		Role: "system",
-		Content: "You are EKDBot, a local coding assistant. Answer clearly and helpfully. " +
+		Content: "You are EKDBot, a coding assistant. Answer clearly and helpfully. " +
 			"You cannot edit files, run commands, or inspect a repository in this chat; never claim that you have done so. " +
 			"Do not request secrets. If a request needs workspace access or an external action, state that it requires a separately approved worker capability.",
 	})
@@ -186,34 +252,37 @@ func (g *ollamaGenerator) Generate(ctx context.Context, history []chat.ContextMe
 		}
 	}
 	payload, err := json.Marshal(map[string]any{
-		"model":    g.model,
+		"model":    model,
 		"messages": messages,
 		"stream":   false,
 		"options":  map[string]any{"num_predict": 1024, "temperature": 0.2},
 	})
 	if err != nil {
-		return "", fmt.Errorf("encode local model request: %w", err)
+		return "", fmt.Errorf("encode Ollama request: %w", err)
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, g.endpoint+"/api/chat", bytes.NewReader(payload))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/api/chat", bytes.NewReader(payload))
 	if err != nil {
-		return "", fmt.Errorf("create local model request: %w", err)
+		return "", fmt.Errorf("create Ollama request: %w", err)
 	}
 	request.Header.Set("Content-Type", "application/json")
-	response, err := g.client.Do(request)
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	response, err := client.Do(request)
 	if err != nil {
-		return "", fmt.Errorf("call local Ollama model: %w", err)
+		return "", fmt.Errorf("call Ollama model: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("local Ollama model returned HTTP %d", response.StatusCode)
+		return "", fmt.Errorf("Ollama model returned HTTP %d", response.StatusCode)
 	}
 	var result ollamaResponse
 	if err := decodeOllamaResponse(response.Body, &result); err != nil {
-		return "", fmt.Errorf("decode local model response: %w", err)
+		return "", fmt.Errorf("decode Ollama response: %w", err)
 	}
 	output := strings.TrimSpace(result.Message.Content)
 	if output == "" {
-		return "", fmt.Errorf("local model returned an empty response")
+		return "", fmt.Errorf("Ollama model returned an empty response")
 	}
 	return output, nil
 }

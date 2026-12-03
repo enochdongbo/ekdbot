@@ -1,27 +1,33 @@
 unit: auth-api
 bindings:
   - type: route-declaration
-    name: "Better Auth Next.js catch-all handler"
-    source_loc: "../ekdbot-vercel-source-review/app/api/auth/[...all]/route.ts:4"
-    target: "GET and POST exported from toNextJsHandler(auth)"
-    must_appear_in_target: false
-    notes: "Replaced with Go-owned magic-link request, verification, session, and logout endpoints."
-  - type: di-registration
-    name: "Better Auth provider/session configuration"
-    source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:35"
-    target: "Better Auth instance"
-    must_appear_in_target: false
-    notes: "Vercel OAuth and Better Auth are explicitly removed from the target."
+    name: "POST /v1/auth/magic-links"
+    source_loc: internal/httpapi/server.go:66
+    target: "Server.magicLinkRequest"
+    must_appear_in_target: true
+    notes: "Public endpoint; accepts one bounded JSON object."
+  - type: route-declaration
+    name: "GET /v1/auth/verify, GET /v1/auth/session, POST /v1/auth/logout"
+    source_loc: internal/httpapi/server.go:67
+    target: "Server.verifyMagicLink, Server.currentSession, Server.logout"
+    must_appear_in_target: true
+    notes: "Verification redirects after setting a secure session cookie."
 runtime_config:
-  - key: "BETTER_AUTH_SECRET"
-    source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:40"
+  - key: "EKDBOT_OWNER_EMAIL"
+    source_loc: internal/config/config.go:71
     source: env
-    default_value: "development-only fallback when NODE_ENV=development"
-    must_appear_in_target: false
-    notes: "Legacy Better Auth signing secret."
-  - key: "VERCEL_APP_CLIENT_ID, VERCEL_APP_CLIENT_SECRET, VERCEL_APP_AUTH_METHOD"
-    source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:29"
+    default_value: ""
+    must_appear_in_target: true
+    notes: "The only address eligible for magic-link sign-in."
+  - key: "EKDBOT_PUBLIC_URL or APP_BASE_URL"
+    source_loc: internal/config/config.go:75
     source: env
-    default_value: "client_secret_post for VERCEL_APP_AUTH_METHOD"
-    must_appear_in_target: false
-    notes: "Legacy Vercel OAuth configuration."
+    default_value: "https://ekdbot.ekddigital.com"
+    must_appear_in_target: true
+    notes: "Determines verification link origin and whether the session cookie is Secure."
+  - key: "EKDSEND_API_KEY, EKDSEND_API_URL, EKDSEND_FROM"
+    source_loc: internal/config/config.go:88
+    source: env
+    default_value: "API URL uses the email client default when unset."
+    must_appear_in_target: true
+    notes: "Email API key and sender must be configured together; API URL is optional."

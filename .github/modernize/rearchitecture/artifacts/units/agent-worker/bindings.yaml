@@ -1,0 +1,39 @@
+unit: agent-worker
+bindings:
+  - type: convention
+    name: "Go worker executable"
+    source_loc: cmd/agent-worker/main.go:16
+    target: "main.run and worker.RunAgent"
+    must_appear_in_target: true
+    notes: "Runs until context cancellation or an unrecoverable startup error."
+  - type: convention
+    name: "Ollama inference API"
+    source_loc: internal/worker/agent.go:236
+    target: "POST /api/chat on loopback or authenticated remote HTTPS"
+    must_appear_in_target: true
+    notes: "Loopback mode starts the explicit launcher and verifies the installed model; remote mode requires HTTPS and a strong bearer token, refuses redirects, and never pulls a model."
+runtime_config:
+  - key: "EKDBOT_AGENT_WORKER_TOKEN or EKDBOT_AGENT_WORKER_TOKEN_FILE"
+    source_loc: cmd/agent-worker/main.go:24
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Required; token must contain at least 32 bytes."
+  - key: "EKDBOT_API_URL"
+    source_loc: cmd/agent-worker/main.go:35
+    source: env
+    default_value: "https://ekdbot.ekddigital.com"
+    must_appear_in_target: true
+    notes: "Must use HTTPS except for loopback development."
+  - key: "EKDBOT_WORKER_ID, EKDBOT_OLLAMA_MODEL, EKDBOT_OLLAMA_URL, EKDBOT_OLLAMA_LAUNCHER"
+    source_loc: cmd/agent-worker/main.go:45
+    source: env
+    default_value: "spark-agent; qwen3-coder:30b; http://127.0.0.1:11434; /data/dongbo/bin/ollama-serve.sh"
+    must_appear_in_target: true
+    notes: "Controls worker identity, model, and inference endpoint; set a private authenticated HTTPS URL on Spark."
+  - key: "EKDBOT_OLLAMA_API_TOKEN or EKDBOT_OLLAMA_API_TOKEN_FILE"
+    source_loc: cmd/agent-worker/main.go:31
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Required with remote HTTPS inference; store the bearer credential in a protected file."

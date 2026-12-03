@@ -1,0 +1,15 @@
+unit: database-create-cli
+bindings:
+  - type: convention
+    name: "Database creation CLI entrypoint"
+    source_loc: cmd/dbcreate/main.go:17
+    target: "main.run"
+    must_appear_in_target: true
+    notes: "Connects to the postgres maintenance database only after validating the target database name."
+runtime_config:
+  - key: "DATABASE_URL or EKDBOT_DATABASE_URL_FILE"
+    source_loc: internal/config/config.go:123
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "URL path must be /ekdbot; the connection is switched to /postgres for the existence check and creation."

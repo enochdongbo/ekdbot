@@ -1,53 +1,39 @@
 unit: task-api
 side_effects:
-  - source_loc: "internal/httpapi/server.go:39"
-    effect: "GET /healthz performs a PostgreSQL ping with a two-second timeout."
+  - source_loc: internal/httpapi/tasks.go:30
+    effect: "Creates a tenant-scoped task using a required idempotency key and canonical request hash."
     must_preserve: true
-  - source_loc: "internal/httpapi/tasks.go:53"
-    effect: "Create a pending task and a task.created audit event atomically; duplicate idempotency keys replay the stored task."
+  - source_loc: internal/httpapi/tasks.go:93
+    effect: "Lists tasks in bounded cursor pages and returns a next cursor when more rows exist."
     must_preserve: true
 branches:
-  - source_loc: "internal/httpapi/server.go:72"
-    condition: "Health method is not GET or database ping fails"
-    behavior: "Return 405 with Allow or 503 problem details; do not expose database error details."
+  - source_loc: internal/httpapi/tasks.go:45
+    condition: "Idempotency key was already used with different task content."
+    behavior: "Returns HTTP 409; a same-content replay returns the prior task with HTTP 200 and Idempotency-Replayed."
     must_preserve: true
-  - source_loc: "internal/httpapi/tasks.go:49"
-    condition: "Idempotency key already exists with different canonical request content"
-    behavior: "Return 409 Conflict."
+  - source_loc: internal/httpapi/tasks.go:74
+    condition: "Query includes unsupported, repeated, or invalid limit/cursor values."
+    behavior: "Returns HTTP 400; default page size is 25 and permitted limit is 1-100."
     must_preserve: true
-  - source_loc: "internal/httpapi/tasks.go:114"
-    condition: "Task count exceeds requested page limit"
-    behavior: "Return a deterministic next cursor based on created_at and ID."
-    must_preserve: true
-  - source_loc: "internal/httpapi/server.go:99"
-    condition: "Task ID is not a UUID or task is absent from the authenticated tenant"
-    behavior: "Return 400 for invalid ID and 404 for absent/other-tenant task."
+  - source_loc: internal/httpapi/server.go:148
+    condition: "Task identifier is not a UUID or is not present for the authenticated tenant."
+    behavior: "Returns HTTP 400 for malformed IDs and HTTP 404 for absent tasks."
     must_preserve: true
 error_paths:
-  - source_loc: "internal/httpapi/server.go:50"
-    trigger: "Request ID generation fails"
-    outcome: "Return 503 problem details."
-    contract: "application/problem+json with request_id field."
+  - source_loc: internal/httpapi/tasks.go:28
+    trigger: "Body is not one valid JSON object, exceeds 1 MiB, has unsupported content type, or fails title/description validation."
+    outcome: "Returns 400, 413, or 415 with a problem response."
+    contract: "application/problem+json includes HTTP status, path, detail, and request ID."
     must_preserve: true
-  - source_loc: "internal/httpapi/tasks.go:30"
-    trigger: "Content type, request body, title, description, idempotency key, cursor, or query parameter is invalid"
-    outcome: "Return an explicit 400, 413, or 415 problem response."
-    contract: "Problem Details JSON; input body capped at 1 MiB."
-    must_preserve: true
-  - source_loc: "internal/httpapi/server.go:44"
-    trigger: "Task request has no valid bearer token"
-    outcome: "Return 401 and WWW-Authenticate: Bearer."
+  - source_loc: internal/httpapi/tasks.go:52
+    trigger: "Task repository operation fails."
+    outcome: "Logs the operation and request ID, then returns HTTP 500 with a non-sensitive problem."
     contract: "application/problem+json."
     must_preserve: true
-  - source_loc: "internal/httpapi/tasks.go:137"
-    trigger: "Repository operation fails"
-    outcome: "Log request ID and operation server-side; return generic 500 problem details."
-    contract: "Do not expose database details to the client."
-    must_preserve: true
 concurrency:
-  model: async
+  model: sync
   tx_boundary:
-    source_loc: "internal/store/postgres.go:49"
-    scope: "Task insertion, task.created event insertion, and commit are one transaction. Idempotent replay reads the existing task and commits without inserting another event."
-    isolation: "PostgreSQL default transaction isolation"
+    source_loc: internal/store/postgres.go:40
+    scope: "Task creation and its idempotency handling run in the repository's create operation."
+    isolation: "PostgreSQL transaction; exact isolation level is not explicitly set."
     must_preserve: true

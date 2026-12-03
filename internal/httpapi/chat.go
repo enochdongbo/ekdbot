@@ -85,6 +85,12 @@ func (s *Server) createChatMessage(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusNotFound, "Not Found", "The conversation does not exist.", requestIDFromContext(r.Context()))
 		return
 	}
+	if errors.Is(err, chat.ErrAgentQueueFull) {
+		writeProblem(w, r, http.StatusTooManyRequests, "Too Many Requests",
+			fmt.Sprintf("The agent queue is full; at most %d requests may be pending or running for this workspace.", chat.MaxPendingAgentJobs),
+			requestIDFromContext(r.Context()))
+		return
+	}
 	if err != nil {
 		s.storageError(w, r, "create_chat_message", err)
 		return

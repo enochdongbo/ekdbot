@@ -1,0 +1,15 @@
+unit: chat-api
+bindings:
+  - type: route-declaration
+    name: "POST /v1/chat/messages"
+    source_loc: internal/httpapi/server.go:72
+    target: "Server.createChatMessage"
+    must_appear_in_target: true
+    notes: "Route requires a session or API bearer token."
+  - type: route-declaration
+    name: "GET /v1/chat/conversations and /v1/chat/conversations/{id}[ /messages ]"
+    source_loc: internal/httpapi/server.go:73
+    target: "Server.chatConversations and Server.chatConversation"
+    must_appear_in_target: true
+    notes: "Collections use bounded cursor pagination."
+runtime_config: []

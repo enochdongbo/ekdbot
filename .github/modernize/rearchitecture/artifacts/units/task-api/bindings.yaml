@@ -2,14 +2,20 @@ unit: task-api
 bindings:
   - type: route-declaration
     name: "GET /healthz"
-    source_loc: "internal/httpapi/server.go:39"
+    source_loc: internal/httpapi/server.go:65
     target: "Server.health"
     must_appear_in_target: true
-    notes: "Unauthenticated database readiness probe."
+    notes: "Uses a two-second PostgreSQL ping timeout and returns 503 when not ready."
   - type: route-declaration
     name: "GET/POST /v1/tasks and GET /v1/tasks/{id}"
-    source_loc: "internal/httpapi/server.go:40"
-    target: "Server.tasks and Server.taskByID behind bearer middleware"
+    source_loc: internal/httpapi/server.go:70
+    target: "Server.tasks and Server.taskByID"
     must_appear_in_target: true
-    notes: "Task routes derive tenant identity from server-side principal context."
+    notes: "Routes are wrapped with session-or-bearer authentication."
+  - type: route-declaration
+    name: "Task input/output JSON"
+    source_loc: internal/task/task.go:17
+    target: "Task and CreateInput"
+    must_appear_in_target: true
+    notes: "Task collection uses cursor pagination."
 runtime_config: []

@@ -60,6 +60,21 @@ func TestCreateChatMessageRejectsNULBeforePersistence(t *testing.T) {
 	}
 }
 
+func TestCreateChatMessageReportsFullAgentQueue(t *testing.T) {
+	repository := &testChatRepository{createErr: chat.ErrAgentQueueFull}
+	server := newChatTestServer(repository)
+	request := httptest.NewRequest(http.MethodPost, "/v1/chat/messages", strings.NewReader(`{"content":"Run a background analysis."}`))
+	request.Header.Set("Authorization", "Bearer "+testToken)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Idempotency-Key", "chat-message-queue-full")
+	response := httptest.NewRecorder()
+	server.ServeHTTP(response, request)
+
+	if response.Code != http.StatusTooManyRequests || !strings.Contains(response.Body.String(), "at most 8") {
+		t.Fatalf("full queue status/body = %d/%s", response.Code, response.Body)
+	}
+}
+
 func TestCreateVoiceMessageAcceptsOnlyBoundedWAVInput(t *testing.T) {
 	repository := &testChatRepository{}
 	server := newChatTestServer(repository)
@@ -176,6 +191,7 @@ type testChatRepository struct {
 	conversation    chat.Conversation
 	input           chat.CreateInput
 	createCalls     int
+	createErr       error
 	claimKind       string
 	claimFound      bool
 	job             chat.Job
@@ -185,6 +201,9 @@ type testChatRepository struct {
 func (r *testChatRepository) CreateMessage(_ context.Context, _, _, _, _ string, input chat.CreateInput, _ [32]byte) (chat.Conversation, chat.Message, bool, error) {
 	r.createCalls++
 	r.input = input
+	if r.createErr != nil {
+		return chat.Conversation{}, chat.Message{}, false, r.createErr
+	}
 	r.conversation = chat.Conversation{
 		ID:        "00000000-0000-4000-8000-000000000002",
 		Title:     "Chat test",

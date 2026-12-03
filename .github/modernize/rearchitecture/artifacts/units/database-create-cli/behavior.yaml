@@ -1,0 +1,27 @@
+unit: database-create-cli
+side_effects:
+  - source_loc: cmd/dbcreate/main.go:43
+    effect: "Connects to the PostgreSQL maintenance database and creates the ekdbot database only when it does not already exist."
+    must_preserve: true
+branches:
+  - source_loc: cmd/dbcreate/main.go:34
+    condition: "DATABASE_URL does not target a database named ekdbot."
+    behavior: "Aborts before connecting to the maintenance database."
+    must_preserve: true
+  - source_loc: cmd/dbcreate/main.go:54
+    condition: "Database ekdbot already exists."
+    behavior: "Prints that no change was made and exits successfully."
+    must_preserve: true
+error_paths:
+  - source_loc: cmd/dbcreate/main.go:21
+    trigger: "Environment loading, URL validation, maintenance database connection, existence check, or CREATE DATABASE fails."
+    outcome: "Prints the error to stderr and exits non-zero."
+    contract: "Does not claim successful creation when any operation fails."
+    must_preserve: true
+concurrency:
+  model: sync
+  tx_boundary:
+    source_loc: cmd/dbcreate/main.go:43
+    scope: "Database existence check and CREATE DATABASE are separate statements; no explicit transaction is opened."
+    isolation: "No explicit transaction."
+    must_preserve: true

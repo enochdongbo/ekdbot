@@ -98,8 +98,14 @@ export async function createTask(input: CreateTaskInput, idempotencyKey: string)
   return result.task;
 }
 
-export async function listChatConversations(cursor = ""): Promise<ChatConversationPage> {
-  const query = new URLSearchParams({ limit: String(DEFAULT_TASK_PAGE_SIZE) });
+export async function listChatConversations(
+  cursor = "",
+  limit = DEFAULT_TASK_PAGE_SIZE
+): Promise<ChatConversationPage> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new Error("Conversation page size must be an integer from 1 to 100.");
+  }
+  const query = new URLSearchParams({ limit: String(limit) });
   if (cursor) query.set("cursor", cursor);
   const result: unknown = await (await request(`/v1/chat/conversations?${query}`)).json();
   if (!isRecord(result) || !Array.isArray(result.conversations) || !result.conversations.every(isChatConversation)) {

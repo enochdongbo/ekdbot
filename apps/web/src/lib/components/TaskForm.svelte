@@ -29,7 +29,7 @@
   <div class="mb-6">
     <p class="text-xs font-semibold uppercase tracking-[0.15em] text-emerald-700">New work</p>
     <h2 class="mt-2 text-lg font-semibold text-slate-950">Create a task</h2>
-    <p class="mt-1 text-xs leading-5 text-slate-500">Capture a clear outcome. You can refine it before agents are connected.</p>
+    <p class="mt-1 text-xs leading-5 text-slate-500">Capture work for planning. Tasks in this inbox are not automatically sent to an agent.</p>
   </div>
   <form class="space-y-4" onsubmit={submit}>
     <label class="block">

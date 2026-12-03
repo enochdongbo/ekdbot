@@ -1,64 +1,94 @@
-# Project structure
+# Project Structure
 
-## Project classification
+## Classification
 
-The EKDBot repository is a Go backend/control-plane service with two command
-entrypoints, a PostgreSQL persistence layer, and an OpenAPI contract. The
-recovered Next.js agent UI is a separate, out-of-repository reference tree; it
-is not currently part of this Go repository.
+Full-stack application in one Git repository: a Go HTTP API and CLI tools, a
+SvelteKit browser workspace built as static assets and embedded by Go, and a
+separately run Python speech worker. It is not the earlier Next.js/Eve task
+application described by the previous architecture artifacts.
 
-## Packages and layers
+## Functional domains and layers
 
-| Area | Go files | Responsibility |
-|---|---:|---|
-| `cmd/api` | 1 | Load runtime configuration, open PostgreSQL, start HTTP server, handle shutdown |
-| `cmd/migrate` | 1 | Load the database credential and run versioned schema migrations |
-| `internal/auth` | 2 | Bearer-token validation and request principal context |
-| `internal/config` | 2 | Protected credential-file loading and loopback/database URL validation |
-| `internal/httpapi` | 3 | Health, task routes, request IDs, JSON/problem responses, request validation |
-| `internal/ident` | 2 | UUID generation and validation |
-| `internal/store` | 3 | PostgreSQL repository, migration runner, migration tests |
-| `internal/task` | 3 | Task types, repository contract, cursor encoding and tests |
+| Domain/layer | Location | Responsibility |
+|---|---|---|
+| Browser workspace | `apps/web/src/` | Sign-in, chat/conversation history, audio capture, and task inbox UI |
+| HTTP presentation | `internal/httpapi/` | Auth, task, chat, worker, readiness routes; bearer/session middleware; JSON/problem responses |
+| Authentication | `internal/auth/`, `internal/email/` | Owner-only magic links, hashed sessions, EKDSend email adapter, bearer principals |
+| Task domain | `internal/task/` | Task types, repository contract, and cursor encoding |
+| Chat domain | `internal/chat/` | Conversation/message/job contracts; voice-session types are draft-only |
+| Persistence | `internal/store/`, `internal/store/migrations/` | PostgreSQL pool, repositories, embedded SQL migrations |
+| Worker integrations | `internal/worker/`, `workers/spark/` | Dongbo/Ollama agent worker and Spark/CUDA/Whisper speech worker |
+| Static asset serving | `internal/website/` | Embedded SvelteKit output served by the Go API |
+| Runtime configuration and identifiers | `internal/config/`, `internal/ident/` | Environment/secret validation, database URL checks, UUID helpers |
+| Executable entrypoints | `cmd/` | API, agent worker, database creation, and migration commands |
 
-The Go packages contain 17 files in total. The database migration directory
-contains four SQL migration files. Tests are colocated with the packages.
+## Entry points
 
-## Runtime entrypoints
+- `cmd/api/main.go`: starts the API, PostgreSQL connection, auth/email services,
+  embedded frontend, HTTP listener, and graceful shutdown.
+- `cmd/agent-worker/main.go`: starts the agent queue worker, intended for Spark with authenticated private HTTPS inference on Dongbo; loopback mode remains available for local development.
+- `cmd/dbcreate/main.go`: creates the `ekdbot` PostgreSQL database if absent.
+- `cmd/migrate/main.go`: applies pending embedded migrations.
+- `apps/web/src/routes/+page.svelte`: root browser route; session state selects
+  sign-in, workspace, or connection-error UI.
+- `workers/spark/voice_worker.py`: long-running Spark speech worker.
+- `workers/spark/test_voice_worker.py`: Python worker tests; not an application
+  entry point.
 
-- `cmd/api/main.go`: production/local API process; serves `/healthz` and
-  `/v1/tasks`.
-- `cmd/migrate/main.go`: explicit schema migration command; not run by API
-  startup.
-- `internal/httpapi/server.go`: route registration, request-ID middleware,
-  bearer authentication, health and task lookup.
-- `internal/httpapi/tasks.go`: task create/list handlers and problem responses.
-- `api/openapi.yaml`: external REST contract.
-- `../ekdbot-vercel-source-review/app/page.tsx`, `app/s/page.tsx`, and
-  `app/s/[sessionId]/page.tsx`: historical UI routes in a private reference
-  directory outside this repository.
-- `../ekdbot-vercel-source-review/agent/agent.ts` and
-  `agent/channels/eve.ts`: historical Eve runtime entrypoints, also outside the
-  repository.
+## Source file counts
 
-## Functional areas
+Counts were computed from `internal/`, `cmd/`, `apps/web/src/`, and
+`workers/spark/`; Go counts include test files.
 
-- **Task control plane:** create, retrieve, and cursor-page pending tasks.
-- **Authentication and identity:** currently a single configured bearer token
-  and server-assigned tenant/actor; the recovered UI separately used Vercel
-  OAuth and Better Auth.
-- **Persistence and audit:** PostgreSQL task storage, idempotency, and a
-  transactional `task.created` event.
-- **Health and schema lifecycle:** database readiness and explicit versioned
-  migrations.
-- **Historical agent UI:** streaming chat, session resume, attachments,
-  cancellation, interaction questions, and account sign-in; not implemented by
-  the current Go API.
+| Package/directory | Files |
+|---|---:|
+| `cmd/agent-worker` | 1 Go |
+| `cmd/api` | 1 Go |
+| `cmd/dbcreate` | 1 Go |
+| `cmd/migrate` | 1 Go |
+| `internal/auth` | 4 Go |
+| `internal/chat` | 2 Go |
+| `internal/config` | 2 Go |
+| `internal/email` | 2 Go |
+| `internal/httpapi` | 8 Go |
+| `internal/ident` | 2 Go |
+| `internal/store` | 6 Go |
+| `internal/task` | 3 Go |
+| `internal/website` | 2 Go |
+| `internal/worker` | 3 Go |
+| `apps/web/src` | 8 Svelte, 2 TypeScript, 2 HTML/CSS |
+| `workers/spark` | 2 Python |
+| `internal/store/migrations` | 7 SQL files (007 is a local draft) |
 
-## Configuration and data
+## Key configuration and contracts
 
-`internal/config/config.go` reads database and API credentials from protected
-files and rejects non-loopback listener/database addresses. `go.mod` declares
-the module and PostgreSQL driver. `api/openapi.yaml` documents the current HTTP
-surface. The PostgreSQL schema is defined by
-`internal/store/migrations/001_create_tasks.sql` through
-`004_index_task_events.sql`.
+- Root `package.json` defines the npm workspace and build/check scripts;
+  `apps/web/package.json` defines the SvelteKit dependencies.
+- `apps/web/vite.config.ts` configures the SvelteKit static adapter, output
+  directories under `internal/website/public/`, and local `/v1` proxy.
+- `go.mod` defines the Go module and dependencies.
+- `internal/config/config.go` validates runtime environment variables, secret
+  files, listener address, and PostgreSQL TLS requirements.
+- `.env.example` documents local-development variable names; `.env` is
+  private and is intentionally not inspected or documented here.
+- `vercel.json` selects the Go runtime and invokes the npm/Go production build.
+- `api/openapi.yaml` describes the currently implemented HTTP API.
+- SQL files under `internal/store/migrations/` are embedded and applied by the
+  explicit migration CLI; application startup does not apply them automatically.
+
+## Runtime boundaries and current limitations
+
+The Go API serves both JSON endpoints and the embedded browser application.
+Agent and speech workers call authenticated HTTP endpoints and do not receive
+database credentials. The agent worker is configured for a local loopback
+Ollama instance; the Spark worker uses local Whisper inference on CUDA.
+
+The current browser voice flow is a single upload capped at 30 seconds. The
+streaming-voice types/store draft and `007_stream_voice_sessions.sql` are not
+wired to HTTP handlers or workers, and the migration's database status has not
+been verified or changed in this analysis. Worker-presence schema is also
+draft-only; no current API reports live worker presence.
+
+The feature-parity request is additive; no old runtime is being removed. For
+that reason this artifact set does not include a migration boundary or partial
+migration seams. Do not infer a rewrite scope from `source_anchors`.

@@ -1,0 +1,340 @@
+metadata:
+  generated: "2026-12-02"
+  source_spec: ".github/specs/openwebui-capability-parity/spec.md"
+  target_plan: ".github/specs/openwebui-capability-parity/plan.md"
+
+summary:
+  total_requirements: 27
+  covered_requirements: 27
+  missing_requirements: 0
+  coverage_percentage: 100.0
+
+requirements:
+  - req_id: "REQ-001"
+    req_description: "Conversation lifecycle, search, organization, and message edit/regenerate"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-3"
+      phase_name: "US1 — Persistent chat"
+      items:
+        - item_id: "3.1"
+          description: "Complete conversation lifecycle and organization"
+        - item_id: "3.2"
+          description: "Add progressive chat, model selection, and responsive UX"
+    notes: ""
+  - req_id: "REQ-002"
+    req_description: "Responsive progressive chat, clear states, cancellation, and queued follow-ups"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-3"
+      phase_name: "US1 — Persistent chat"
+      items:
+        - item_id: "3.2"
+          description: "Add progressive chat, model selection, and responsive UX"
+    notes: ""
+  - req_id: "REQ-003"
+    req_description: "Select and compare enabled models"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-3"
+      phase_name: "US1 — Persistent chat"
+      items:
+        - item_id: "3.2"
+          description: "Add progressive chat, model selection, and responsive UX"
+    notes: ""
+  - req_id: "REQ-004"
+    req_description: "Configure providers and presets; clearly disable unverified models"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-2, Phase-3"
+      phase_name: "Foundational; US1 — Persistent chat"
+      items:
+        - item_id: "2.2"
+          description: "Add provider registry, health, and bounded routing"
+        - item_id: "3.2"
+          description: "Add progressive chat, model selection, and responsive UX"
+    notes: ""
+  - req_id: "REQ-005"
+    req_description: "Initially route only to verified Dongbo/Spark workers and exclude Titan"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-2, Phase-3"
+      phase_name: "Foundational; US1 — Persistent chat"
+      items:
+        - item_id: "2.2"
+          description: "Add provider registry, health, and bounded routing"
+        - item_id: "3.2"
+          description: "Add progressive chat, model selection, and responsive UX"
+    notes: ""
+  - req_id: "REQ-006"
+    req_description: "Attach supported bounded files, images, and URLs with visible processing status"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-5"
+      phase_name: "P2 workspace capabilities"
+      items:
+        - item_id: "5.1"
+          description: "Add safe file attachments and processing status"
+    notes: ""
+  - req_id: "REQ-007"
+    req_description: "Use explicitly configured speech/TTS workers without silent fallback"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-2, Phase-4"
+      phase_name: "Foundational; US2 — Long-form voice"
+      items:
+        - item_id: "2.2"
+          description: "Add provider registry, health, and bounded routing"
+        - item_id: "4.1"
+          description: "Implement bounded voice-session API and worker processing"
+        - item_id: "4.2"
+          description: "Add long-form recording and live transcript UX"
+    notes: ""
+  - req_id: "REQ-008"
+    req_description: "Support ordered, incremental voice sessions up to 30 minutes with finish/cancel"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-4"
+      phase_name: "US2 — Long-form voice"
+      items:
+        - item_id: "4.1"
+          description: "Implement bounded voice-session API and worker processing"
+        - item_id: "4.2"
+          description: "Add long-form recording and live transcript UX"
+    notes: ""
+  - req_id: "REQ-009"
+    req_description: "Bound voice size, duration, transcript, backlog, and audio retention"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-4, Phase-7"
+      phase_name: "US2 — Long-form voice; Cross-cutting validation"
+      items:
+        - item_id: "4.1"
+          description: "Implement bounded voice-session API and worker processing"
+        - item_id: "4.2"
+          description: "Add long-form recording and live transcript UX"
+        - item_id: "7.1"
+          description: "Verify requirements, resource bounds, and operational documentation"
+    notes: ""
+  - req_id: "REQ-010"
+    req_description: "Provide health-checked image/video adapters and disable unverified providers"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-2, Phase-5"
+      phase_name: "Foundational; P2 workspace capabilities"
+      items:
+        - item_id: "2.2"
+          description: "Add provider registry, health, and bounded routing"
+        - item_id: "5.4"
+          description: "Add disabled-by-default media provider adapters"
+    notes: ""
+  - req_id: "REQ-011"
+    req_description: "Manage knowledge collections and return inspectable source-grounded answers"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-5"
+      phase_name: "P2 workspace capabilities"
+      items:
+        - item_id: "5.1"
+          description: "Add safe file attachments and processing status"
+        - item_id: "5.2"
+          description: "Add knowledge collections, retrieval, and citations"
+    notes: ""
+  - req_id: "REQ-012"
+    req_description: "Provide baseline and hybrid retrieval paths with configurable providers and bounded context"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-5"
+      phase_name: "P2 workspace capabilities"
+      items:
+        - item_id: "5.2"
+          description: "Add knowledge collections, retrieval, and citations"
+    notes: ""
+  - req_id: "REQ-013"
+    req_description: "Provide cited web research, source saving, and explicit network policy"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-5"
+      phase_name: "P2 workspace capabilities"
+      items:
+        - item_id: "5.3"
+          description: "Add policy-controlled web research"
+    notes: ""
+  - req_id: "REQ-014"
+    req_description: "Create versioned reusable model/agent presets"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-5"
+      phase_name: "P2 workspace capabilities"
+      items:
+        - item_id: "5.5"
+          description: "Add reusable presets, prompts, tools, and integrations"
+    notes: ""
+  - req_id: "REQ-015"
+    req_description: "Manage reusable prompts, skills, and controlled extension/tool definitions"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-5"
+      phase_name: "P2 workspace capabilities"
+      items:
+        - item_id: "5.5"
+          description: "Add reusable presets, prompts, tools, and integrations"
+    notes: ""
+  - req_id: "REQ-016"
+    req_description: "Use documented OpenAPI/MCP-compatible integration boundaries and protect credentials"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-2, Phase-5"
+      phase_name: "Foundational; P2 workspace capabilities"
+      items:
+        - item_id: "2.2"
+          description: "Add provider registry, health, and bounded routing"
+        - item_id: "5.5"
+          description: "Add reusable presets, prompts, tools, and integrations"
+    notes: ""
+  - req_id: "REQ-017"
+    req_description: "Create notes and explicitly manage personalization or memory"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-5"
+      phase_name: "P2 workspace capabilities"
+      items:
+        - item_id: "5.6"
+          description: "Add user-controlled notes and explicit memory"
+    notes: ""
+  - req_id: "REQ-018"
+    req_description: "Use bounded task lists, timers, calendar items, and scheduled prompts"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-5"
+      phase_name: "P2 workspace capabilities"
+      items:
+        - item_id: "5.7"
+          description: "Add bounded productivity and scheduled automation"
+    notes: ""
+  - req_id: "REQ-019"
+    req_description: "Run agents in isolated resource-limited workspaces with review and cleanup"
+    priority: "P2"
+    plan_mapping:
+      phase: "Phase-5, Phase-7"
+      phase_name: "P2 workspace capabilities; Cross-cutting validation"
+      items:
+        - item_id: "5.8"
+          description: "Add isolated agent execution and reviewable artifacts"
+        - item_id: "7.1"
+          description: "Verify requirements, resource bounds, and operational documentation"
+    notes: ""
+  - req_id: "REQ-020"
+    req_description: "Collaborate in membership-controlled shared spaces with searchable history"
+    priority: "P3"
+    plan_mapping:
+      phase: "Phase-6"
+      phase_name: "P3 collaboration and administration"
+      items:
+        - item_id: "6.2"
+          description: "Add shared spaces and collaboration"
+    notes: ""
+  - req_id: "REQ-021"
+    req_description: "Manage users/groups, roles, resource access, and a federation path"
+    priority: "P3"
+    plan_mapping:
+      phase: "Phase-2, Phase-6"
+      phase_name: "Foundational; P3 collaboration and administration"
+      items:
+        - item_id: "2.1"
+          description: "Establish least-privilege ownership and safe database gates"
+        - item_id: "6.1"
+          description: "Add user/group and role administration"
+    notes: ""
+  - req_id: "REQ-022"
+    req_description: "Export/import/archive/share/revoke/delete data with clear retention behavior"
+    priority: "P3"
+    plan_mapping:
+      phase: "Phase-6"
+      phase_name: "P3 collaboration and administration"
+      items:
+        - item_id: "6.3"
+          description: "Add data portability, sharing, and deletion controls"
+    notes: ""
+  - req_id: "REQ-023"
+    req_description: "Configure platform defaults, policies, limits, notifications, usage, and evaluations"
+    priority: "P3"
+    plan_mapping:
+      phase: "Phase-5, Phase-6"
+      phase_name: "P2 workspace capabilities; P3 collaboration and administration"
+      items:
+        - item_id: "5.7"
+          description: "Add bounded productivity and scheduled automation"
+        - item_id: "6.4"
+          description: "Add platform administration and operational visibility"
+    notes: ""
+  - req_id: "REQ-024"
+    req_description: "Expose service/worker/model health and actionable operational states"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-2, Phase-4, Phase-6"
+      phase_name: "Foundational; US2 — Long-form voice; P3 collaboration and administration"
+      items:
+        - item_id: "2.2"
+          description: "Add provider registry, health, and bounded routing"
+        - item_id: "4.1"
+          description: "Implement bounded voice-session API and worker processing"
+        - item_id: "6.4"
+          description: "Add platform administration and operational visibility"
+    notes: "Cross-cutting health is prioritized with initial chat/voice availability."
+  - req_id: "REQ-025"
+    req_description: "Keep operation local-first, external providers opt-in, and intermediate data audited/minimal"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-2, Phase-5, Phase-6"
+      phase_name: "Foundational; P2 workspace capabilities; P3 collaboration and administration"
+      items:
+        - item_id: "2.1"
+          description: "Establish least-privilege ownership and safe database gates"
+        - item_id: "2.2"
+          description: "Add provider registry, health, and bounded routing"
+        - item_id: "5.3"
+          description: "Add policy-controlled web research"
+        - item_id: "5.8"
+          description: "Add isolated agent execution and reviewable artifacts"
+        - item_id: "6.3"
+          description: "Add data portability, sharing, and deletion controls"
+        - item_id: "6.4"
+          description: "Add platform administration and operational visibility"
+    notes: ""
+  - req_id: "REQ-026"
+    req_description: "Support accessible, localization-ready, installable responsive web use"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-3, Phase-4, Phase-6"
+      phase_name: "US1 — Persistent chat; US2 — Long-form voice; P3 collaboration and administration"
+      items:
+        - item_id: "3.2"
+          description: "Add progressive chat, model selection, and responsive UX"
+        - item_id: "4.2"
+          description: "Add long-form recording and live transcript UX"
+        - item_id: "6.5"
+          description: "Add installable, localization-ready workspace support"
+    notes: "Accessibility is required in the initial chat/voice UI; installability and localization follow in Phase 6."
+  - req_id: "REQ-027"
+    req_description: "Deliver every feature in measured stages and label unavailable areas truthfully"
+    priority: "P1"
+    plan_mapping:
+      phase: "Phase-1, Phase-2, Phase-7"
+      phase_name: "Setup; Foundational; Cross-cutting validation"
+      items:
+        - item_id: "1.1"
+          description: "Establish repeatable test scaffolding"
+        - item_id: "2.1"
+          description: "Establish least-privilege ownership and safe database gates"
+        - item_id: "7.1"
+          description: "Verify requirements, resource bounds, and operational documentation"
+    notes: ""
+
+missing_requirements: []
+orphan_plan_items: []
+
+validation:
+  passed: true
+  errors: []
+  warnings: []

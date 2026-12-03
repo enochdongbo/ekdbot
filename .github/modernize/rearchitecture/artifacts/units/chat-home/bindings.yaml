@@ -1,9 +1,0 @@
-unit: chat-home
-bindings:
-  - type: route-declaration
-    name: "Next.js app/page.tsx"
-    source_loc: "../ekdbot-vercel-source-review/app/page.tsx:3"
-    target: "AuthenticatedAgentChat"
-    must_appear_in_target: true
-    notes: "The home page is the default new-chat entrypoint."
-runtime_config: []

@@ -1,114 +1,161 @@
-# EKDBot implementation guide
+# Architecture Index
 
-This index is not the full contract. Do not implement from this file alone;
-follow the artifact paths below.
-
-## Global artifacts
-
-- `unit_graph.yaml`
-  - All implementation workers read it for unit entrypoints, dependencies,
-    signatures, and shared references.
-  - Filter to the assigned unit; source anchors are discovery evidence, not
-    rewrite scope.
-- `migration_boundary.yaml`
-  - All workers read it to determine `must_rewrite`, `copy_as_is`, and allowed
-    residue. Do not expand scope from source anchors.
-- `wire_contracts.yaml`
-  - API and integration workers filter rows by `unit`; preserve target contracts
-    and heed semantic divergence.
-- `shared_modules.yaml`
-  - Filter modules by `used_by_units`; each unit's `shared_refs.used_fields`
-    must be a subset of the module field list.
-- `cross_unit_state.yaml`
-  - Filter flows where the assigned unit is writer or reader. Any non-matched
-    flow requires runtime confirmation.
-- `seams.yaml`
-  - Filter by `cut_between`; honor the frozen-side rule and concrete bridge
-    mapping.
-- `project-structure.md`, `tech-stack.md`, `data-model.md`
-  - Context for repository boundaries, existing dependencies, and persisted
-    schema; these record current facts, not a target design.
+This index maps the current EKDBot Control Plane to implementation evidence.
+It distinguishes active routes and workers from draft streaming-voice code.
+The current feature-parity work is additive; it is not a framework/runtime
+rewrite.
 
 ## Implementation Guide
 
-### `chat-home` — `GET /`
+**This index is not the full contract. Do not implement from this file alone;
+follow the artifact paths below.**
 
-- Read `units/chat-home/behavior.yaml` for auth gating and initial chat behavior.
-- Read `units/chat-home/bindings.yaml` for Next route and runtime wiring.
-- Read `units/chat-home/unit_decomposition.yaml` for non-binding split candidates.
-- Read the global migration boundary; rewrite scope is only its `must_rewrite`
-  entries.
-- Filter shared modules, state flows, and seams by `chat-home`; read global
-  wire-contract rows relevant to its API dependencies.
-- Before DONE report artifact paths read, preserved behavior, unresolved
-  contracts, and frontend/build/runtime evidence.
+### Global artifacts
 
-### `chat-new-session` — `GET /s`
+- `unit_graph.yaml`
+  - Who reads: all design and implementation workers.
+  - Use for: current entrypoints, unit boundaries, dependencies, and shared
+    references.
+  - Consume: select the assigned `units[].name`; `source_anchors` are evidence,
+    not a rewrite scope.
+- `wire_contracts.yaml`
+  - Who reads: workers touching HTTP or model/email integrations.
+  - Use for: requests, responses, auth, errors, and cross-language JSON
+    semantics.
+  - Consume: filter `contracts` where `unit` equals the assigned unit.
+- `shared_modules.yaml`
+  - Who reads: workers whose graph row has `shared_refs`.
+  - Use for: module members, reuse, and advisory split candidates.
+  - Consume: filter `modules` where `used_by_units` includes the assigned unit;
+    only rely on the graph row's `shared_refs[].used_fields` subset.
+- `cross_unit_state.yaml`
+  - Who reads: workers touching browser sessions, chat queues, or worker
+    results.
+  - Use for: database/cookie state shared across entrypoints.
+  - Consume: filter flows where `writer.unit` or `reader.unit` matches the
+    assigned unit; any non-matched pairing would require runtime confirmation.
+- `project-structure.md`
+  - Who reads: design/planning workers.
+  - Use for: module map, entrypoints, and source counts.
+- `tech-stack.md`
+  - Who reads: design/planning workers.
+  - Use for: current dependencies, versions, runtime requirements, and
+    configuration limits only.
+- `data-model.md`
+  - Who reads: workers changing persistence.
+  - Use for: active PostgreSQL entities and clearly marked draft-only voice
+    schema.
+- No `migration_boundary.yaml` is produced: no runtime rewrite or legacy
+  removal is part of the additive capability-parity scope. Do not treat
+  `source_anchors` as implementation targets.
+- No `seams.yaml` is produced: this analysis found no declared or inferred
+  partial-migration cut requiring a frozen side or protocol bridge.
 
-- Read `units/chat-new-session/behavior.yaml`,
-  `units/chat-new-session/bindings.yaml`, and
-  `units/chat-new-session/unit_decomposition.yaml`.
-- Filter shared modules, state flows, and seams by `chat-new-session`; read
-  matching wire-contract rows.
-- Before DONE report artifact paths read, preserved behavior, unresolved
-  contracts, and frontend/build/runtime evidence.
+### Unit: `browser-workspace`
 
-### `chat-resume-session` — `GET /s/{sessionId}`
+- External trigger: root browser page and SvelteKit static assets.
+- Must read:
+  - `units/browser-workspace/behavior.yaml` — sign-in state, chat, polling,
+    recording, task actions, and visible error handling.
+  - `units/browser-workspace/bindings.yaml` — Svelte route and component
+    lifecycle bindings.
+  - `units/browser-workspace/unit_decomposition.yaml` — optional candidates
+    only (`commit: false`).
+- Relevant global rows: contracts for `auth-api`, `task-api`, and `chat-api`;
+  shared modules used by those API units; state flows where this unit is
+  writer/reader.
+- Before DONE: report artifacts read, existing behavior preserved, unresolved
+  capabilities, and browser/runtime evidence.
 
-- Read `units/chat-resume-session/behavior.yaml`,
-  `units/chat-resume-session/bindings.yaml`, and
-  `units/chat-resume-session/unit_decomposition.yaml`.
-- Filter shared modules, state flows, and seams by `chat-resume-session`; read
-  matching wire-contract rows.
-- Before DONE report artifact paths read, preserved behavior, unresolved
-  contracts, and frontend/build/runtime evidence.
+### Unit: `auth-api`
 
-### `auth-api` — `GET/POST /api/auth/*`
+- External trigger: `/v1/auth/*`.
+- Must read: `units/auth-api/{behavior,bindings,unit_decomposition}.yaml`.
+- Relevant global rows: wire contracts for `auth-api`; shared modules and
+  cross-unit state involving `auth-api`.
+- Before DONE: report artifacts read, token/session/email behavior preserved,
+  deferred work, and API/auth verification evidence.
 
-- Read `units/auth-api/behavior.yaml`, `units/auth-api/bindings.yaml`, and
-  `units/auth-api/unit_decomposition.yaml`.
-- Filter wire contracts by `auth-api`; filter shared modules, state flows, and
-  seams by unit reference.
-- Read the migration boundary before replacing Better Auth; implement
-  single-use magic links and server-side sessions as described by its target
-  contract.
-- Before DONE report token/session handling, preserved failure behavior,
-  unresolved provider requirements, and focused security/runtime evidence.
+### Unit: `task-api`
 
-### `agent-runtime` — Eve-generated agent endpoints
+- External trigger: `/healthz`, `/v1/tasks`, and `/v1/tasks/{id}`.
+- Must read: `units/task-api/{behavior,bindings,unit_decomposition}.yaml`.
+- Relevant global rows: wire contracts for `task-api`; shared modules and
+  cross-unit state involving `task-api`.
+- Before DONE: report artifacts read, tenant isolation/idempotency/pagination
+  behavior preserved, unresolved work, and API/database evidence.
 
-- Read `units/agent-runtime/behavior.yaml`,
-  `units/agent-runtime/bindings.yaml`, and
-  `units/agent-runtime/unit_decomposition.yaml`.
-- Filter wire contracts by `agent-runtime`; filter shared modules, state
-  flows, and seams by unit reference.
-- Keep streaming, cancellation, interaction, and worker execution explicitly
-  deferred unless a concrete Go worker contract is implemented.
-- Before DONE report preserved or intentionally deferred behavior and evidence
-  that the UI does not claim pending tasks have executed.
+### Unit: `chat-api`
 
-### `task-api` — `/healthz` and `/v1/tasks`
+- External trigger: `/v1/chat/*`.
+- Must read: `units/chat-api/{behavior,bindings,unit_decomposition}.yaml`.
+- Relevant global rows: wire contracts for `chat-api`; shared modules and
+  cross-unit state involving `chat-api`.
+- Before DONE: report artifacts read, chat/audio/idempotency/history behavior
+  preserved, unresolved work, and API/database evidence.
 
-- Read `units/task-api/behavior.yaml`, `units/task-api/bindings.yaml`, and
-  `units/task-api/unit_decomposition.yaml`.
-- Filter wire contracts by `task-api`; read the seam bridge rule and preserve
-  schema, tenancy, idempotency, pagination, and problem responses.
-- Before DONE report each preserved contract and focused Go test evidence.
+### Unit: `worker-api`
 
-### `api-process` — `go run ./cmd/api`
+- External trigger: role-scoped `/v1/worker/{kind}/jobs/*`.
+- Must read: `units/worker-api/{behavior,bindings,unit_decomposition}.yaml`.
+- Relevant global rows: wire contracts for `worker-api`; shared modules and
+  cross-unit state involving `worker-api`.
+- Before DONE: report artifacts read, auth/lease/retry/result behavior
+  preserved, unresolved work, and concurrent worker evidence.
 
-- Read `units/api-process/behavior.yaml`, `units/api-process/bindings.yaml`,
-  and `units/api-process/unit_decomposition.yaml`.
-- Filter shared modules, state flows, and seams by `api-process`; honor
-  migration boundary scope.
-- Before DONE report protected runtime configuration, startup/shutdown
-  behavior, and build/test evidence.
+### Unit: `api-process`
 
-### `migration-cli` — `go run ./cmd/migrate`
+- External trigger: `go run ./cmd/api` or hosted Go process using `PORT`.
+- Must read: `units/api-process/{behavior,bindings,unit_decomposition}.yaml`.
+- Relevant global rows: shared modules where `used_by_units` includes
+  `api-process`; runtime configuration in `tech-stack.md`.
+- Before DONE: report artifacts read, startup/shutdown/config behavior
+  preserved, deferred work, and process/readiness evidence.
 
-- Read `units/migration-cli/behavior.yaml`,
-  `units/migration-cli/bindings.yaml`, and
-  `units/migration-cli/unit_decomposition.yaml`.
-- Filter shared modules and state flows by `migration-cli`; do not run
-  migrations against production without explicit authorization.
-- Before DONE report migration validation and targeted Go test evidence.
+### Unit: `agent-worker`
+
+- External trigger: `go run ./cmd/agent-worker`.
+- Must read: `units/agent-worker/{behavior,bindings,unit_decomposition}.yaml`.
+- Relevant global rows: Ollama and worker API contracts; shared chat/config
+  modules; worker-related state flows.
+- Before DONE: report artifacts read, local-only model and retry behavior
+  preserved, unresolved work, and worker/API evidence.
+
+### Unit: `spark-speech-worker`
+
+- External trigger: `python workers/spark/voice_worker.py`.
+- Must read:
+  - `units/spark-speech-worker/behavior.yaml` — polling, audio validation,
+    CUDA inference, cleanup, and failure handling.
+  - `units/spark-speech-worker/bindings.yaml` — Python process and local model
+    configuration.
+  - `units/spark-speech-worker/unit_decomposition.yaml` — optional candidates
+    only (`commit: false`).
+- Relevant global rows: worker API contract; cross-language audio field in
+  `wire_contracts.yaml`.
+- Before DONE: report artifacts read, audio/GPU/failure behavior preserved,
+  unresolved work, and Spark runtime evidence.
+
+### Unit: `migration-cli`
+
+- External trigger: `go run ./cmd/migrate`.
+- Must read: `units/migration-cli/{behavior,bindings,unit_decomposition}.yaml`.
+- Relevant global rows: PostgreSQL configuration in `tech-stack.md`; migration
+  and draft status in `data-model.md`.
+- Before DONE: report artifacts read, per-migration transaction/ledger
+  behavior preserved, target database verified, and migration evidence.
+
+### Unit: `database-create-cli`
+
+- External trigger: `go run ./cmd/dbcreate`.
+- Must read:
+  - `units/database-create-cli/behavior.yaml` — target guard and idempotent
+    create behavior.
+  - `units/database-create-cli/bindings.yaml` — CLI and database URL
+    configuration.
+  - `units/database-create-cli/unit_decomposition.yaml` — optional candidates
+    only (`commit: false`).
+- Relevant global rows: PostgreSQL configuration and entity information in
+  `tech-stack.md` and `data-model.md`.
+- Before DONE: report artifacts read, exact target database verified,
+  unresolved work, and command output evidence.

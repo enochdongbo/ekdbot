@@ -1,45 +1,75 @@
 flows:
-  - name: "Better Auth session cookie to home route"
+  - name: "Owner session cookie from sign-in into the browser workspace"
     medium: cookie
-    key: "Better Auth session cookie"
+    key: "ekdbot_session"
     writer:
       unit: auth-api
-      source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:35"
+      source_loc: internal/httpapi/login.go:94
     reader:
-      unit: chat-home
-      source_loc: "../ekdbot-vercel-source-review/app/_components/authenticated-agent-chat.tsx:17"
+      unit: browser-workspace
+      source_loc: apps/web/src/lib/api.ts:26
     pairing: matched
     must_preserve: true
     must_confirm: null
-    verification_hint: "Sign in, request GET /, and verify the authenticated chat and account control render; clear the cookie and verify SignIn renders."
-    notes: "Better Auth issues the browser session cookie; the server component reads it from request headers."
+    verification_hint: "Verify successful magic-link sign-in sets the cookie and GET /v1/auth/session returns the owner email in the same-origin browser."
+    notes: "Cookie is HttpOnly, SameSite=Lax, and Secure for HTTPS public URLs."
 
-  - name: "Better Auth session cookie to Eve channel"
+  - name: "Owner session cookie authorizes task requests"
     medium: cookie
-    key: "Better Auth session cookie"
+    key: "ekdbot_session"
     writer:
       unit: auth-api
-      source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:35"
+      source_loc: internal/httpapi/login.go:94
     reader:
-      unit: agent-runtime
-      source_loc: "../ekdbot-vercel-source-review/agent/channels/eve.ts:6"
+      unit: task-api
+      source_loc: internal/httpapi/server.go:98
     pairing: matched
     must_preserve: true
     must_confirm: null
-    verification_hint: "Call an Eve channel endpoint with and without the authenticated cookie and verify principal attribution is present only for the signed-in request."
-    notes: "The channel converts the Better Auth user ID, email, name, and optional image into Eve principal attributes."
+    verification_hint: "Verify a valid session cookie passes task middleware and an expired/revoked cookie receives HTTP 401."
+    notes: "Task handlers receive the configured tenant/actor principal after session validation."
 
-  - name: "Session URL to resumed Eve stream"
-    medium: request-attribute
-    key: "sessionId route parameter"
+  - name: "Owner session cookie authorizes chat requests"
+    medium: cookie
+    key: "ekdbot_session"
     writer:
-      unit: chat-resume-session
-      source_loc: "../ekdbot-vercel-source-review/app/s/[sessionId]/page.tsx:9"
+      unit: auth-api
+      source_loc: internal/httpapi/login.go:94
     reader:
-      unit: agent-runtime
-      source_loc: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:64"
+      unit: chat-api
+      source_loc: internal/httpapi/server.go:98
     pairing: matched
     must_preserve: true
     must_confirm: null
-    verification_hint: "Open an existing /s/{sessionId} URL and verify the conversation resumes from stream index 0 without starting a new session."
-    notes: "The route parameter becomes the initial session ID and enables Eve resume behavior."
+    verification_hint: "Verify a valid session cookie can create and read chat messages; revoked sessions receive HTTP 401."
+    notes: "The same authentication middleware protects chat routes."
+
+  - name: "Pending chat messages become worker jobs"
+    medium: database
+    key: "chat_messages.status, kind, worker_id, and lease_until"
+    writer:
+      unit: chat-api
+      source_loc: internal/store/chat.go:19
+    reader:
+      unit: worker-api
+      source_loc: internal/store/chat.go:254
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Submit a message, claim it with the matching role, and verify only one worker obtains an active lease per conversation."
+    notes: "Message creation and queue eligibility are persisted in chat_messages."
+
+  - name: "Worker completion becomes visible in conversation history"
+    medium: database
+    key: "chat_messages.content, status, kind, audio_data"
+    writer:
+      unit: worker-api
+      source_loc: internal/store/chat.go:367
+    reader:
+      unit: chat-api
+      source_loc: internal/store/chat.go:194
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Complete agent and speech jobs, then read the same conversation and verify the assistant response or transcript and state."
+    notes: "Speech completion clears audio and requeues the transcript as an agent job; agent completion writes an assistant message."

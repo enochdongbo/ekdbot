@@ -1,0 +1,27 @@
+unit: spark-speech-worker
+bindings:
+  - type: convention
+    name: "Python worker process"
+    source_loc: workers/spark/voice_worker.py:159
+    target: "run loop"
+    must_appear_in_target: true
+    notes: "Long-running polling worker; KeyboardInterrupt exits cleanly."
+  - type: convention
+    name: "Local CUDA Whisper inference"
+    source_loc: workers/spark/voice_worker.py:102
+    target: "WhisperForConditionalGeneration and WhisperProcessor"
+    must_appear_in_target: true
+    notes: "Loads only from a local model path, uses CUDA inference mode, and clears GPU cache."
+runtime_config:
+  - key: "EKDBOT_SPEECH_WORKER_TOKEN or EKDBOT_SPEECH_WORKER_TOKEN_FILE"
+    source_loc: workers/spark/voice_worker.py:22
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Required; token file must be a regular non-symlink file inaccessible to group/other users."
+  - key: "EKDBOT_API_URL, EKDBOT_WORKER_ID, EKDBOT_WHISPER_MODEL_PATH"
+    source_loc: workers/spark/voice_worker.py:36
+    source: env
+    default_value: "https://ekdbot.ekddigital.com; spark-whisper; /home/ci2p/models/Whisper-Base"
+    must_appear_in_target: true
+    notes: "Controls API origin, worker identity, and local Whisper model directory."

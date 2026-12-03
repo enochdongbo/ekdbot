@@ -1,0 +1,70 @@
+unit: agent-worker
+side_effects:
+  - source_loc: internal/worker/agent.go:81
+    effect: "Polls the worker API for agent jobs, generates responses with loopback Ollama or the configured authenticated remote HTTPS model endpoint, and submits completion or failure."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:101
+    effect: "Reports inference failures using the stable inference_failed code and logs operational errors."
+    must_preserve: true
+branches:
+  - source_loc: internal/worker/agent.go:89
+    condition: "No job is available or the worker API request fails."
+    behavior: "Waits five seconds before retrying unless shutdown was requested."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:156
+    condition: "Local Ollama already responds on loopback."
+    behavior: "Refuses to use the unverified local server."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:191
+    condition: "The configured local model is not installed."
+    behavior: "Refuses to pull a model from a registry."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:205
+    condition: "Remote inference is configured without HTTPS, a valid origin URL, or a strong bearer token."
+    behavior: "Rejects the configuration."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:225
+    condition: "The remote model endpoint returns a redirect."
+    behavior: "Does not follow the redirect."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:290
+    condition: "Local Ollama does not become ready within 90 seconds."
+    behavior: "Fails the generation attempt; job processing follows the failure-report path."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:96
+    condition: "Inference exceeds five minutes."
+    behavior: "Cancels the generation attempt; job processing follows the failure-report path."
+    must_preserve: true
+error_paths:
+  - source_loc: cmd/agent-worker/main.go:28
+    trigger: "The worker token is missing or shorter than 32 bytes."
+    outcome: "Rejects startup."
+    contract: "The worker does not start without a sufficiently long token."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:68
+    trigger: "Worker API configuration is invalid."
+    outcome: "Returns a startup error."
+    contract: "The worker does not start with invalid API configuration."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:81
+    trigger: "A job claim or completion request fails."
+    outcome: "Logs the operation failure and retries unless process cancellation was requested."
+    contract: "A failed response submission is not reported as successful."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:166
+    trigger: "The local Ollama launcher, readiness check, or installed model is invalid."
+    outcome: "Returns an inference error and reports the job as failed."
+    contract: "No fallback to an unconfigured endpoint or registry pull."
+    must_preserve: true
+  - source_loc: internal/worker/agent.go:271
+    trigger: "The model request fails or returns an invalid status or response payload."
+    outcome: "Returns an inference error and reports the job as failed."
+    contract: "No success-shaped fallback response."
+    must_preserve: true
+concurrency:
+  model: goroutine
+  tx_boundary:
+    source_loc: internal/worker/agent.go:81
+    scope: "No local database transaction; server-side claim and completion operations own persistence boundaries."
+    isolation: "Not applicable in the worker process."
+    must_preserve: false

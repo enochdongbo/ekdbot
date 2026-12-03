@@ -28,6 +28,10 @@ func run() error {
 	if len(token) < 32 {
 		return errors.New("EKDBOT_AGENT_WORKER_TOKEN or its protected file is required and must contain at least 32 bytes")
 	}
+	modelToken, err := config.ReadOptionalSecret("EKDBOT_OLLAMA_API_TOKEN", "EKDBOT_OLLAMA_API_TOKEN_FILE")
+	if err != nil {
+		return err
+	}
 	apiURL := strings.TrimSpace(os.Getenv("EKDBOT_API_URL"))
 	if apiURL == "" {
 		apiURL = "https://ekdbot.ekddigital.com"
@@ -38,9 +42,10 @@ func run() error {
 	return worker.RunAgent(ctx, worker.AgentConfig{
 		APIBaseURL:   apiURL,
 		Token:        token,
-		WorkerID:     envOrDefault("EKDBOT_WORKER_ID", "dongbo-gpu3"),
+		WorkerID:     envOrDefault("EKDBOT_WORKER_ID", "spark-agent"),
 		Model:        envOrDefault("EKDBOT_OLLAMA_MODEL", "qwen3-coder:30b"),
 		OllamaURL:    envOrDefault("EKDBOT_OLLAMA_URL", "http://127.0.0.1:11434"),
+		OllamaToken:  modelToken,
 		OllamaLaunch: envOrDefault("EKDBOT_OLLAMA_LAUNCHER", "/data/dongbo/bin/ollama-serve.sh"),
 		Logger:       logger,
 	})

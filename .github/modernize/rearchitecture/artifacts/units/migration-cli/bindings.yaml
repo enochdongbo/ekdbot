@@ -1,15 +1,15 @@
 unit: migration-cli
 bindings:
   - type: convention
-    name: "go run ./cmd/migrate"
-    source_loc: "cmd/migrate/main.go:13"
-    target: "Explicit standalone migration command"
+    name: "Migration CLI entrypoint"
+    source_loc: cmd/migrate/main.go:13
+    target: "main.run and store.Migrate"
     must_appear_in_target: true
-    notes: "Migrations are not run automatically during API startup."
+    notes: "Uses embedded migrations; each pending migration is applied in its own transaction."
 runtime_config:
-  - key: "EKDBOT_DATABASE_URL_FILE"
-    source_loc: "internal/config/config.go:59"
+  - key: "DATABASE_URL or EKDBOT_DATABASE_URL_FILE"
+    source_loc: internal/config/config.go:123
     source: env
     default_value: ""
     must_appear_in_target: true
-    notes: "Protected credential path; target database must be verified before running migrations."
+    notes: "PostgreSQL URL; remote connections require TLS."

@@ -1,0 +1,49 @@
+unit: browser-workspace
+side_effects:
+  - source_loc: apps/web/src/routes/+page.svelte:12
+    effect: "Checks the current session on mount and selects signed-in, signed-out, or error state."
+    must_preserve: true
+  - source_loc: apps/web/src/lib/components/ChatWorkspace.svelte:80
+    effect: "Submits chat text or a microphone recording and refreshes the conversation messages."
+    must_preserve: true
+  - source_loc: apps/web/src/lib/components/ChatWorkspace.svelte:114
+    effect: "Requests microphone access, converts captured audio to mono 16 kHz WAV, and releases microphone tracks."
+    must_preserve: true
+  - source_loc: apps/web/src/lib/components/Dashboard.svelte:41
+    effect: "Creates tasks with an idempotency key and refreshes the task list."
+    must_preserve: true
+branches:
+  - source_loc: apps/web/src/routes/+page.svelte:21
+    condition: "Session API responds with HTTP 401."
+    behavior: "Shows the sign-in form."
+    must_preserve: true
+  - source_loc: apps/web/src/routes/+page.svelte:25
+    condition: "Session check fails for a reason other than HTTP 401."
+    behavior: "Shows a retryable connection error instead of treating the user as signed out."
+    must_preserve: true
+  - source_loc: apps/web/src/lib/components/ChatWorkspace.svelte:49
+    condition: "A loaded message remains pending or leased."
+    behavior: "Polls the active conversation again after approximately 1.8 seconds."
+    must_preserve: true
+  - source_loc: apps/web/src/lib/components/ChatWorkspace.svelte:17
+    condition: "The recording duration reaches 30 seconds."
+    behavior: "Stops recording and submits the captured clip."
+    must_preserve: true
+error_paths:
+  - source_loc: apps/web/src/lib/api.ts:25
+    trigger: "An API request returns a non-success status or invalid problem response."
+    outcome: "Raises APIError with the status and, when available, request ID; callers display an error."
+    contract: "HTTP error status and problem detail are surfaced to the user."
+    must_preserve: true
+  - source_loc: apps/web/src/lib/components/ChatWorkspace.svelte:114
+    trigger: "Microphone APIs are unavailable, permission is denied, or media encoding fails."
+    outcome: "Displays a recording error and releases any acquired microphone tracks."
+    contract: "No chat message is submitted as successful."
+    must_preserve: true
+concurrency:
+  model: event-loop
+  tx_boundary:
+    source_loc: apps/web/src/lib/api.ts:20
+    scope: "The browser does not manage database transactions; persistence transactions are owned by the API and store."
+    isolation: "Not applicable in the browser."
+    must_preserve: false

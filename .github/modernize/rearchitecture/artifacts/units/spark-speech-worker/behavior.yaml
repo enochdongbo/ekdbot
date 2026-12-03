@@ -1,0 +1,34 @@
+unit: spark-speech-worker
+side_effects:
+  - source_loc: workers/spark/voice_worker.py:159
+    effect: "Polls the speech worker API, transcribes eligible audio with the local Whisper model on CUDA, and submits the transcript."
+    must_preserve: true
+  - source_loc: workers/spark/voice_worker.py:142
+    effect: "Drops model and tensor references, runs garbage collection, and empties the CUDA cache after transcription."
+    must_preserve: true
+branches:
+  - source_loc: workers/spark/voice_worker.py:36
+    condition: "API URL is not HTTPS or loopback HTTP, or token file is unsafe."
+    behavior: "Aborts startup with a configuration error."
+    must_preserve: true
+  - source_loc: workers/spark/voice_worker.py:85
+    condition: "Audio is not valid uncompressed 16-bit PCM WAV, exceeds 30 seconds or 2 MiB, or has unsupported sample format/rate/channels."
+    behavior: "Rejects the job; failure is reported to the worker API."
+    must_preserve: true
+  - source_loc: workers/spark/voice_worker.py:173
+    condition: "No job is available."
+    behavior: "Waits five seconds before polling again."
+    must_preserve: true
+error_paths:
+  - source_loc: workers/spark/voice_worker.py:157
+    trigger: "CUDA is unavailable, the local Whisper model is missing, API access fails, or transcription produces no text."
+    outcome: "Logs the operation failure and reports a claimed job as transcription_failed when possible."
+    contract: "No CPU inference fallback or remote model call."
+    must_preserve: true
+concurrency:
+  model: sync
+  tx_boundary:
+    source_loc: workers/spark/voice_worker.py:159
+    scope: "No local database transaction; job lease and completion transitions are owned by the worker API."
+    isolation: "Not applicable in the worker process."
+    must_preserve: false

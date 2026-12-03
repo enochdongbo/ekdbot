@@ -9,9 +9,15 @@ import (
 )
 
 var (
-	ErrNotFound            = errors.New("conversation or message not found")
-	ErrIdempotencyConflict = errors.New("idempotency key reused with different content")
-	ErrJobConflict         = errors.New("job is not leased to this worker")
+	ErrNotFound               = errors.New("conversation or message not found")
+	ErrIdempotencyConflict    = errors.New("idempotency key reused with different content")
+	ErrJobConflict            = errors.New("job is not leased to this worker")
+	ErrAgentQueueFull         = errors.New("agent queue is full")
+	ErrVoiceSessionConflict   = errors.New("voice session is not open")
+	ErrVoiceWorkerOffline     = errors.New("speech worker is offline")
+	ErrVoiceQueueFull         = errors.New("speech worker queue is full")
+	ErrInvalidVoiceRequest    = errors.New("invalid voice request")
+	ErrVoiceTranscriptTooLong = errors.New("voice transcript is too long")
 )
 
 const (
@@ -25,6 +31,7 @@ const (
 
 	MaxMessageCharacters = 20000
 	MaxAudioBytes        = 2 << 20
+	MaxPendingAgentJobs  = 8
 )
 
 type Conversation struct {

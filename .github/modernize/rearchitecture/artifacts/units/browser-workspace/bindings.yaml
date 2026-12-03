@@ -1,0 +1,15 @@
+unit: browser-workspace
+bindings:
+  - type: route-declaration
+    name: "SvelteKit root page"
+    source_loc: apps/web/src/routes/+page.svelte:1
+    target: "Root route renders session-dependent sign-in or dashboard states."
+    must_appear_in_target: true
+    notes: "The built SvelteKit application is embedded and served by the Go process."
+  - type: convention
+    name: "Svelte component lifecycle and reactive state"
+    source_loc: apps/web/src/lib/components/ChatWorkspace.svelte:1
+    target: "Dashboard and chat workspace components"
+    must_appear_in_target: true
+    notes: "Uses Svelte 5 runes, onMount, and onDestroy."
+runtime_config: []

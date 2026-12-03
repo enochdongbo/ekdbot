@@ -1,27 +1,30 @@
 unit: migration-cli
 side_effects:
-  - source_loc: "internal/store/migrate.go:22"
-    effect: "Create/read the migration ledger and apply each unapplied embedded SQL migration in its own transaction."
+  - source_loc: internal/store/migrate.go:20
+    effect: "Ensures the migration ledger exists, then applies each unapplied embedded SQL migration in filename order and records its version."
+    must_preserve: true
+  - source_loc: cmd/migrate/main.go:27
+    effect: "Prints the number of migrations applied after successful completion."
     must_preserve: true
 branches:
-  - source_loc: "internal/store/migrate.go:56"
-    condition: "A migration version already exists in schema_migrations"
-    behavior: "Skip the migration."
+  - source_loc: internal/store/migrate.go:49
+    condition: "A migration version already exists in schema_migrations."
+    behavior: "Skips the migration."
     must_preserve: true
-  - source_loc: "internal/store/migrate.go:70"
-    condition: "Migration SQL or ledger insertion fails"
-    behavior: "Rollback that migration and return the error without recording it as applied."
+  - source_loc: internal/store/migrate.go:66
+    condition: "Migration SQL or ledger insert fails."
+    behavior: "Rolls back that migration and returns an error; prior committed migrations remain applied."
     must_preserve: true
 error_paths:
-  - source_loc: "cmd/migrate/main.go:20"
-    trigger: "Database credential, connection, migration filename, SQL, or commit fails"
-    outcome: "Exit non-zero and report the migration error."
-    contract: "No success-shaped fallback."
+  - source_loc: cmd/migrate/main.go:14
+    trigger: "Environment loading, database URL validation, PostgreSQL connection, or migration execution fails."
+    outcome: "Prints the error to stderr and exits non-zero."
+    contract: "No success-shaped completion output on failure."
     must_preserve: true
 concurrency:
-  model: async
+  model: sync
   tx_boundary:
-    source_loc: "internal/store/migrate.go:70"
-    scope: "Each migration's SQL and corresponding schema_migrations row are committed atomically."
-    isolation: "PostgreSQL default transaction isolation"
+    source_loc: internal/store/migrate.go:68
+    scope: "Each SQL migration and its schema_migrations ledger insert commit or roll back together."
+    isolation: "PostgreSQL transaction; exact isolation level is not explicitly set."
     must_preserve: true

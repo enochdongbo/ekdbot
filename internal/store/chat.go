@@ -89,6 +89,33 @@ func (s *Postgres) CreateMessage(
 		content = ""
 		audioData = input.Audio
 	}
+	if kind == chat.KindAgent {
+		if _, err := transaction.Exec(ctx, `SELECT pg_advisory_xact_lock(91731, hashtext($1))`, tenantID); err != nil {
+			return chat.Conversation{}, chat.Message{}, false, fmt.Errorf("lock tenant agent queue: %w", err)
+		}
+		_, _, _, replayErr = readIdempotentMessage(ctx, transaction, tenantID, idempotencyKey)
+		if replayErr == nil {
+			if err := transaction.Rollback(ctx); err != nil {
+				return chat.Conversation{}, chat.Message{}, false, fmt.Errorf("rollback concurrent chat replay: %w", err)
+			}
+			return s.readIdempotentReplay(ctx, tenantID, idempotencyKey, requestHash)
+		}
+		if !errors.Is(replayErr, pgx.ErrNoRows) {
+			return chat.Conversation{}, chat.Message{}, false, replayErr
+		}
+		var activeJobs int
+		if err := transaction.QueryRow(ctx, `
+			SELECT count(*)
+			FROM chat_messages
+			WHERE tenant_id = $1 AND role = 'user' AND kind = 'agent'
+			  AND status IN ('pending', 'leased')
+		`, tenantID).Scan(&activeJobs); err != nil {
+			return chat.Conversation{}, chat.Message{}, false, fmt.Errorf("count active agent jobs: %w", err)
+		}
+		if activeJobs >= chat.MaxPendingAgentJobs {
+			return chat.Conversation{}, chat.Message{}, false, chat.ErrAgentQueueFull
+		}
+	}
 
 	message, err := scanMessage(transaction.QueryRow(ctx, `
 		INSERT INTO chat_messages (
