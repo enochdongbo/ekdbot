@@ -1,0 +1,15 @@
+.env
+.env.*
+*.key
+*.pem
+*.db
+*.sqlite
+.DS_Store
+/secrets/
+/bin/
+/dist/
+/apps/web/.svelte-kit/
+/internal/website/public/assets/
+/internal/website/public/pages/
+/.vercel/
+/.github/modernize/rearchitecture/artifacts/
