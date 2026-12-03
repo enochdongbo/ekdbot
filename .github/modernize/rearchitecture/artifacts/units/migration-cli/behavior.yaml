@@ -1,0 +1,27 @@
+unit: migration-cli
+side_effects:
+  - source_loc: "internal/store/migrate.go:22"
+    effect: "Create/read the migration ledger and apply each unapplied embedded SQL migration in its own transaction."
+    must_preserve: true
+branches:
+  - source_loc: "internal/store/migrate.go:56"
+    condition: "A migration version already exists in schema_migrations"
+    behavior: "Skip the migration."
+    must_preserve: true
+  - source_loc: "internal/store/migrate.go:70"
+    condition: "Migration SQL or ledger insertion fails"
+    behavior: "Rollback that migration and return the error without recording it as applied."
+    must_preserve: true
+error_paths:
+  - source_loc: "cmd/migrate/main.go:20"
+    trigger: "Database credential, connection, migration filename, SQL, or commit fails"
+    outcome: "Exit non-zero and report the migration error."
+    contract: "No success-shaped fallback."
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: "internal/store/migrate.go:70"
+    scope: "Each migration's SQL and corresponding schema_migrations row are committed atomically."
+    isolation: "PostgreSQL default transaction isolation"
+    must_preserve: true

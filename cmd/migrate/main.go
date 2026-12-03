@@ -18,6 +18,9 @@ func main() {
 }
 
 func run() error {
+	if err := config.LoadLocalEnv(); err != nil {
+		return err
+	}
 	databaseURL, err := config.ReadDatabaseURL()
 	if err != nil {
 		return err

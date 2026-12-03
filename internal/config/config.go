@@ -1,12 +1,16 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/joho/godotenv"
 )
 
 type Config struct {
@@ -15,6 +19,19 @@ type Config struct {
 	APIToken    string
 	TenantID    string
 	ActorID     string
+	OwnerEmail  string
+	PublicURL   string
+	EmailAPIKey string
+	EmailAPIURL string
+	EmailFrom   string
+}
+
+func LoadLocalEnv() error {
+	err := godotenv.Load()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func Load() (Config, error) {
@@ -22,29 +39,53 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	apiToken, err := readSecretFile("EKDBOT_API_TOKEN_FILE")
+	apiToken, err := optionalSecret("EKDBOT_API_TOKEN", "EKDBOT_API_TOKEN_FILE")
 	if err != nil {
 		return Config{}, err
 	}
-	if len(apiToken) < 32 {
-		return Config{}, fmt.Errorf("EKDBOT_API_TOKEN_FILE must contain at least 32 bytes")
+	if apiToken != "" && len(apiToken) < 32 {
+		return Config{}, fmt.Errorf("EKDBOT_API_TOKEN or its credential file must contain at least 32 bytes")
 	}
 
-	tenantID, err := requiredIdentifier("EKDBOT_TENANT_ID")
+	tenantID, err := configuredIdentifier("EKDBOT_TENANT_ID", "owner")
 	if err != nil {
 		return Config{}, err
 	}
-	actorID, err := requiredIdentifier("EKDBOT_ACTOR_ID")
+	actorID, err := configuredIdentifier("EKDBOT_ACTOR_ID", "owner")
 	if err != nil {
 		return Config{}, err
 	}
 
-	listenAddr := strings.TrimSpace(os.Getenv("EKDBOT_LISTEN_ADDR"))
-	if listenAddr == "" {
-		listenAddr = "127.0.0.1:8080"
-	}
-	if err := validateLoopbackAddress(listenAddr); err != nil {
+	listenAddr, err := listenAddress()
+	if err != nil {
 		return Config{}, err
+	}
+
+	ownerEmail, err := configuredEmail("EKDBOT_OWNER_EMAIL", "")
+	if err != nil {
+		return Config{}, err
+	}
+	publicURL := strings.TrimRight(strings.TrimSpace(os.Getenv("EKDBOT_PUBLIC_URL")), "/")
+	if publicURL == "" {
+		publicURL = strings.TrimRight(strings.TrimSpace(os.Getenv("APP_BASE_URL")), "/")
+	}
+	if publicURL == "" {
+		publicURL = "https://ekdbot.ekddigital.com"
+	}
+	if err := validatePublicURL(publicURL); err != nil {
+		return Config{}, err
+	}
+
+	emailAPIKey := strings.TrimSpace(os.Getenv("EKDSEND_API_KEY"))
+	emailAPIURL := strings.TrimSpace(os.Getenv("EKDSEND_API_URL"))
+	emailFrom := strings.TrimSpace(os.Getenv("EKDSEND_FROM"))
+	if emailAPIKey != "" || emailFrom != "" {
+		if emailAPIKey == "" || emailFrom == "" {
+			return Config{}, fmt.Errorf("EKDSEND_API_KEY and EKDSEND_FROM must be configured together")
+		}
+		if _, err := mail.ParseAddress(emailFrom); err != nil || strings.ContainsAny(emailFrom, "\r\n") {
+			return Config{}, fmt.Errorf("EKDSEND_FROM must be a valid email address")
+		}
 	}
 
 	return Config{
@@ -53,24 +94,54 @@ func Load() (Config, error) {
 		APIToken:    apiToken,
 		TenantID:    tenantID,
 		ActorID:     actorID,
+		OwnerEmail:  ownerEmail,
+		PublicURL:   publicURL,
+		EmailAPIKey: emailAPIKey,
+		EmailAPIURL: emailAPIURL,
+		EmailFrom:   emailFrom,
 	}, nil
 }
 
 func ReadDatabaseURL() (string, error) {
-	value, err := readSecretFile("EKDBOT_DATABASE_URL_FILE")
-	if err != nil {
-		return "", err
+	value := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if value == "" {
+		var err error
+		value, err = readSecretFile("EKDBOT_DATABASE_URL_FILE")
+		if err != nil {
+			return "", err
+		}
 	}
 	parsed, err := url.Parse(value)
 	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") || parsed.Host == "" {
-		return "", fmt.Errorf("EKDBOT_DATABASE_URL_FILE must contain a PostgreSQL URL")
+		return "", fmt.Errorf("DATABASE_URL or EKDBOT_DATABASE_URL_FILE must contain a PostgreSQL URL")
 	}
 	host := parsed.Hostname()
 	ip := net.ParseIP(host)
-	if !strings.EqualFold(host, "localhost") && (ip == nil || !ip.IsLoopback()) {
-		return "", fmt.Errorf("EKDBOT_DATABASE_URL_FILE must point to a PostgreSQL service on this host")
+	isLocal := strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
+	if !isLocal {
+		query := parsed.Query()
+		switch strings.ToLower(query.Get("sslmode")) {
+		case "require", "verify-ca", "verify-full":
+		case "":
+			query.Set("sslmode", "require")
+			parsed.RawQuery = query.Encode()
+			value = parsed.String()
+		default:
+			return "", fmt.Errorf("remote DATABASE_URL must use PostgreSQL TLS")
+		}
 	}
 	return value, nil
+}
+
+func optionalSecret(environmentVariable, fileVariable string) (string, error) {
+	value := strings.TrimSpace(os.Getenv(environmentVariable))
+	if value != "" {
+		return value, nil
+	}
+	if strings.TrimSpace(os.Getenv(fileVariable)) == "" {
+		return "", nil
+	}
+	return readSecretFile(fileVariable)
 }
 
 func readSecretFile(variable string) (string, error) {
@@ -101,10 +172,13 @@ func readSecretFile(variable string) (string, error) {
 	return value, nil
 }
 
-func requiredIdentifier(variable string) (string, error) {
+func configuredIdentifier(variable, fallback string) (string, error) {
 	value := strings.TrimSpace(os.Getenv(variable))
-	if value == "" || len(value) > 128 {
-		return "", fmt.Errorf("%s must be set to an identifier of 1-128 characters", variable)
+	if value == "" {
+		value = fallback
+	}
+	if len(value) > 128 {
+		return "", fmt.Errorf("%s must be an identifier of 1-128 characters", variable)
 	}
 	for _, char := range value {
 		if !(char >= 'a' && char <= 'z') &&
@@ -117,18 +191,73 @@ func requiredIdentifier(variable string) (string, error) {
 	return value, nil
 }
 
-func validateLoopbackAddress(address string) error {
+func configuredEmail(variable, fallback string) (string, error) {
+	value := strings.TrimSpace(os.Getenv(variable))
+	if value == "" {
+		value = fallback
+	}
+	if value == "" {
+		return "", fmt.Errorf("%s must be set to enable email sign-in", variable)
+	}
+	if strings.ContainsAny(value, "\r\n") {
+		return "", fmt.Errorf("%s must be a valid email address", variable)
+	}
+	parsed, err := mail.ParseAddress(value)
+	if err != nil || !strings.EqualFold(parsed.Address, value) {
+		return "", fmt.Errorf("%s must be a valid email address", variable)
+	}
+	return strings.ToLower(parsed.Address), nil
+}
+
+func listenAddress() (string, error) {
+	address := strings.TrimSpace(os.Getenv("EKDBOT_LISTEN_ADDR"))
+	if address == "" {
+		if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
+			address = ":" + port
+		} else {
+			address = "127.0.0.1:8080"
+		}
+	}
+	if err := validateListenAddress(address); err != nil {
+		return "", err
+	}
+	return address, nil
+}
+
+func validateListenAddress(address string) error {
 	host, portText, err := net.SplitHostPort(address)
 	if err != nil {
-		return fmt.Errorf("EKDBOT_LISTEN_ADDR must be a loopback IP and port")
+		return fmt.Errorf("EKDBOT_LISTEN_ADDR or PORT must contain a valid host and port")
 	}
-	ip := net.ParseIP(host)
-	if ip == nil || !ip.IsLoopback() {
-		return fmt.Errorf("EKDBOT_LISTEN_ADDR must use a loopback IP; network exposure is disabled")
+	if host != "" {
+		ip := net.ParseIP(host)
+		if ip == nil || !ip.IsLoopback() {
+			return fmt.Errorf("EKDBOT_LISTEN_ADDR must use a loopback IP; use platform PORT binding for hosted runtime")
+		}
 	}
 	port, err := strconv.Atoi(portText)
 	if err != nil || port < 1 || port > 65535 {
-		return fmt.Errorf("EKDBOT_LISTEN_ADDR must include a valid port")
+		return fmt.Errorf("EKDBOT_LISTEN_ADDR or PORT must include a valid port")
 	}
 	return nil
+}
+
+func validatePublicURL(value string) error {
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" ||
+		parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
+		return fmt.Errorf("EKDBOT_PUBLIC_URL must be an origin without credentials, path, query, or fragment")
+	}
+	if parsed.Scheme != "https" && !(parsed.Scheme == "http" && isLoopback(parsed.Hostname())) {
+		return fmt.Errorf("EKDBOT_PUBLIC_URL must use HTTPS except for loopback development")
+	}
+	return nil
+}
+
+func isLoopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

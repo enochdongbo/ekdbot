@@ -1,0 +1,32 @@
+unit: agent-runtime
+side_effects:
+  - source_loc: "../ekdbot-vercel-source-review/agent/channels/eve.ts:6"
+    effect: "On an authenticated request, map user ID, email, name, and optional image to an Eve user principal."
+    must_preserve: false
+  - source_loc: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:123"
+    effect: "Submit text or text-plus-file parts to the Eve agent; use steer policy when a turn is already open."
+    must_preserve: false
+  - source_loc: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:116"
+    effect: "Allow cancellation of an open agent turn and submit answers to open question interactions."
+    must_preserve: false
+branches:
+  - source_loc: "../ekdbot-vercel-source-review/agent/agent.ts:3"
+    condition: "Agent is invoked"
+    behavior: "Call the configured Google Gemini 2.5 Flash Lite model."
+    must_preserve: false
+  - source_loc: "../ekdbot-vercel-source-review/agent/channels/eve.ts:26"
+    condition: "Authentication provider accepts the request"
+    behavior: "Allow Better Auth session, Vercel OIDC, or development-only local auth."
+    must_preserve: false
+  - source_loc: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:89"
+    condition: "Agent is busy and latest assistant message is empty, unless waiting on an interaction"
+    behavior: "Display pending activity while the model/tool call is working."
+    must_preserve: false
+error_paths:
+  - source_loc: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:95"
+    trigger: "The latest Eve turn contains a failure"
+    outcome: "Display the failure message; map MODEL_CALL_FAILED to a retryable user-facing sentence."
+    contract: "No HTTP response shape; event-stream failure rendered in the chat."
+    must_preserve: false
+concurrency:
+  model: async

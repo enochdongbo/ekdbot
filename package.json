@@ -1,0 +1,17 @@
+{
+  "name": "ekdbot-control-plane",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=@ekdbot/web",
+    "dev:api": "go run ./cmd/api",
+    "check:web": "npm run check --workspace=@ekdbot/web",
+    "build:web": "npm run build --workspace=@ekdbot/web",
+    "build:vercel": "npm run build:web && mkdir -p bin && go build -o bin/ekdbot ./cmd/api",
+    "test:go": "go test ./...",
+    "check": "npm run check:web && go vet ./...",
+    "build": "npm run build:web && mkdir -p bin && go build -o bin/ekdbot ./cmd/api"
+  }
+}

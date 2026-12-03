@@ -1,0 +1,71 @@
+contracts:
+  - name: "Task API"
+    unit: task-api
+    type: rest
+    stability: must_preserve
+    source_loc: "api/openapi.yaml:1"
+    contract:
+      method: "GET /healthz; POST/GET /v1/tasks; GET /v1/tasks/{id}"
+      path: "/healthz, /v1/tasks, /v1/tasks/{id}"
+      request: "JSON task {title, description}; Idempotency-Key required on create; bounded limit/cursor on list"
+      response: "Health {status}; task {id,title,description,status,created_at,updated_at}; list {tasks,next_cursor?}"
+      error: "Problem Details application/problem+json with request_id; statuses include 400, 401, 404, 409, 413, 415, 500, 503"
+      auth: "Bearer token on task routes; health is unauthenticated"
+    target_contract:
+      method: "GET /healthz; POST/GET /v1/tasks; GET /v1/tasks/{id}"
+      notes: "Preserve task JSON, bounded cursor pagination, tenant isolation, idempotency replay/conflict behavior, and problem-details shape. Browser authentication may be session-based; never expose the existing service token to frontend code."
+    semantic_divergence: []
+
+  - name: "Legacy Better Auth endpoints"
+    unit: auth-api
+    type: rest
+    stability: may_change
+    source_loc: "../ekdbot-vercel-source-review/app/api/auth/[...all]/route.ts:4"
+    contract:
+      method: "GET and POST"
+      path: "/api/auth/*"
+      request: "Better Auth provider-specific OAuth, session, and sign-out requests"
+      response: "Better Auth JSON responses and redirects; session cookie"
+      error: "Provider errors return Better Auth response; sign-in UI presents a generic retry message"
+      auth: "Vercel OAuth and Better Auth session cookie"
+    target_contract:
+      method: "POST /auth/magic-links; GET /auth/verify?token=...; POST /auth/logout"
+      notes: "Use a one-time, high-entropy link delivered through EKDSend; store only a token hash, enforce expiry and single use, issue an HttpOnly Secure SameSite session cookie, and return a generic request response to avoid account enumeration."
+    semantic_divergence: []
+
+  - name: "Legacy Eve agent session channel"
+    unit: agent-runtime
+    type: sdk
+    stability: may_change
+    source_loc: "../ekdbot-vercel-source-review/agent/channels/eve.ts:25"
+    contract:
+      method: "Eve agent send/resume/cancel/respond operations"
+      path: "Eve-generated Next.js channel endpoints"
+      request: "Text or typed message parts, optional session ID/stream index, cancellation, or interaction answers"
+      response: "Eve event stream with session changes, messages, activity, errors, and interaction state"
+      error: "Eve client errors; model-call failures display a retryable user message"
+      auth: "Better Auth session, Vercel OIDC, or development-only local auth"
+    target_contract:
+      method: "POST /v1/tasks; GET /v1/tasks?limit=&cursor=; GET /v1/tasks/{id}"
+      notes: "These contracts are not behaviorally equivalent. Preserve chat interactions only when backed by an explicitly designed worker/provider interface; do not represent task creation as completed agent execution or fabricate assistant responses."
+    semantic_divergence:
+      - field: "streaming interactions"
+        issue: "Eve exposes resumable event streams, cancellation, and question/answer interactions; the current Go task API only creates, lists, and reads pending tasks."
+        source_loc: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:61"
+
+  - name: "EKDSend transactional email"
+    unit: global
+    type: rest
+    stability: must_preserve
+    source_loc: "/Users/ekd/Documents/coding/web/andgroupco/sweetlife/apps/api/internal/email/client.go:99"
+    contract:
+      method: "POST"
+      path: "https://es.ekddigital.com/api/v1/send"
+      request: "Bearer API key; JSON {type: email, to, from, subject, body?, text?, tags?, idempotencyKey?}"
+      response: "JSON receipt with message ID and status; client accepts id or messageId"
+      error: "Non-2xx is an error; response body is not exposed; redirects are disabled"
+      auth: "EKDSend API key in Authorization: Bearer"
+    target_contract:
+      method: "POST /api/v1/send via EKDSend client with validated email payload and idempotency key"
+      notes: "Use the existing SweetLife Go client contract as the integration reference; read the API key from a protected file and never log it or message bodies."
+    semantic_divergence: []

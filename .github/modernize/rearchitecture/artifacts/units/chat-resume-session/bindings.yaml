@@ -1,0 +1,9 @@
+unit: chat-resume-session
+bindings:
+  - type: route-declaration
+    name: "Next.js dynamic route app/s/[sessionId]/page.tsx"
+    source_loc: "../ekdbot-vercel-source-review/app/s/[sessionId]/page.tsx:3"
+    target: "AuthenticatedAgentChat(sessionId)"
+    must_appear_in_target: true
+    notes: "The dynamic path parameter is awaited and forwarded to the authenticated chat."
+runtime_config: []

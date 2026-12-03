@@ -1,0 +1,15 @@
+unit: task-api
+bindings:
+  - type: route-declaration
+    name: "GET /healthz"
+    source_loc: "internal/httpapi/server.go:39"
+    target: "Server.health"
+    must_appear_in_target: true
+    notes: "Unauthenticated database readiness probe."
+  - type: route-declaration
+    name: "GET/POST /v1/tasks and GET /v1/tasks/{id}"
+    source_loc: "internal/httpapi/server.go:40"
+    target: "Server.tasks and Server.taskByID behind bearer middleware"
+    must_appear_in_target: true
+    notes: "Task routes derive tenant identity from server-side principal context."
+runtime_config: []

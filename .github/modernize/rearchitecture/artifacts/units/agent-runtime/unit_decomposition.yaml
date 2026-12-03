@@ -1,0 +1,12 @@
+unit: agent-runtime
+commit: false
+candidate_splits:
+  - id: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:116-151"
+    drivers: [concern_split, execution_model_split]
+    rationale: >
+      The chat UI combines streaming message submission, file payload creation,
+      cancellation, and interactive question responses; a Go worker protocol
+      may require independently testable task and event contracts.
+    source_slice:
+      file: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx"
+      lines: [116, 151]

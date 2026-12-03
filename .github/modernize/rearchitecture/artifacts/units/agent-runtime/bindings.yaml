@@ -1,0 +1,27 @@
+unit: agent-runtime
+bindings:
+  - type: route-declaration
+    name: "Eve Next.js channel adapter"
+    source_loc: "../ekdbot-vercel-source-review/agent/channels/eve.ts:25"
+    target: "eveChannel({auth: [...]})"
+    must_appear_in_target: false
+    notes: "The target has no Eve runtime; worker and streaming contracts are a separate future design."
+  - type: di-registration
+    name: "Eve agent definition"
+    source_loc: "../ekdbot-vercel-source-review/agent/agent.ts:3"
+    target: "Google Gemini 2.5 Flash Lite"
+    must_appear_in_target: false
+    notes: "The user wants the model/runtime hosted under EKDBot control, not this Vercel-managed agent."
+  - type: di-registration
+    name: "Vercel MCP connection"
+    source_loc: "../ekdbot-vercel-source-review/agent/connections/vercel.ts:4"
+    target: "Vercel MCP connection with autoProvision"
+    must_appear_in_target: false
+    notes: "No remote Vercel MCP connection is part of the target."
+runtime_config:
+  - key: "VERCEL_PROJECT_ID"
+    source_loc: "../ekdbot-vercel-source-review/agent/connections/vercel.ts:7"
+    source: env
+    default_value: ""
+    must_appear_in_target: false
+    notes: "Used only by the legacy Vercel MCP connector."

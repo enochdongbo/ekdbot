@@ -54,7 +54,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, ok := auth.PrincipalFromContext(r.Context())
 	if !ok {
-		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "A valid bearer token is required.", requestIDFromContext(r.Context()))
+		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "A valid session or bearer token is required.", requestIDFromContext(r.Context()))
 		return
 	}
 	canonical, err := json.Marshal(input)
@@ -118,7 +118,7 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, ok := auth.PrincipalFromContext(r.Context())
 	if !ok {
-		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "A valid bearer token is required.", requestIDFromContext(r.Context()))
+		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "A valid session or bearer token is required.", requestIDFromContext(r.Context()))
 		return
 	}
 	items, err := s.repository.List(r.Context(), principal.TenantID, cursor, limit+1)

@@ -2,8 +2,9 @@ openapi: 3.1.0
 info:
   title: EKDBot Control Plane API
   version: 1.0.0
-  description: Single-owner, loopback-only task API pilot.
+  description: Single-owner task API with EKDSend magic-link authentication.
 servers:
+  - url: https://ekdbot.ekddigital.com
   - url: http://127.0.0.1:8080
 security:
   - bearerAuth: []
@@ -26,8 +27,90 @@ paths:
                     const: ok
         "503":
           $ref: "#/components/responses/Problem"
+  /v1/auth/magic-links:
+    post:
+      security: []
+      summary: Request an owner sign-in link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        "202":
+          description: A generic response that does not reveal whether the address is authorized
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: string
+        "400":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/auth/verify:
+    get:
+      security: []
+      summary: Consume a single-use sign-in link
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+      responses:
+        "303":
+          description: Redirect to the application and set an HttpOnly session cookie
+        "400":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /v1/auth/session:
+    get:
+      security:
+        - sessionCookie: []
+      summary: Read the current authenticated session
+      responses:
+        "200":
+          description: Current single-owner session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+  /v1/auth/logout:
+    post:
+      security: []
+      summary: Revoke the current session and clear its cookie
+      responses:
+        "204":
+          description: Session revoked, if present
+        "500":
+          $ref: "#/components/responses/Problem"
   /v1/tasks:
     post:
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
       summary: Create a task
       parameters:
         - in: header
@@ -74,6 +157,9 @@ paths:
         "500":
           $ref: "#/components/responses/Problem"
     get:
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
       summary: List tenant tasks
       parameters:
         - in: query
@@ -110,6 +196,9 @@ paths:
           $ref: "#/components/responses/Problem"
   /v1/tasks/{id}:
     get:
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
       summary: Get a tenant task
       parameters:
         - in: path
@@ -138,7 +227,18 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: ekdbot_session
   schemas:
+    Session:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
     CreateTask:
       type: object
       additionalProperties: false

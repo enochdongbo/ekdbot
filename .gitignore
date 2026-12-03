@@ -6,6 +6,11 @@
 *.sqlite
 /bin/
 /dist/
+node_modules/
+/apps/web/.svelte-kit/
+/internal/website/public/*
+!/internal/website/public/.gitkeep
 /coverage.out
 /secrets/
 .DS_Store
+.vercel

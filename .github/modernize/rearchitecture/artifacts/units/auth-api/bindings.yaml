@@ -1,0 +1,27 @@
+unit: auth-api
+bindings:
+  - type: route-declaration
+    name: "Better Auth Next.js catch-all handler"
+    source_loc: "../ekdbot-vercel-source-review/app/api/auth/[...all]/route.ts:4"
+    target: "GET and POST exported from toNextJsHandler(auth)"
+    must_appear_in_target: false
+    notes: "Replaced with Go-owned magic-link request, verification, session, and logout endpoints."
+  - type: di-registration
+    name: "Better Auth provider/session configuration"
+    source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:35"
+    target: "Better Auth instance"
+    must_appear_in_target: false
+    notes: "Vercel OAuth and Better Auth are explicitly removed from the target."
+runtime_config:
+  - key: "BETTER_AUTH_SECRET"
+    source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:40"
+    source: env
+    default_value: "development-only fallback when NODE_ENV=development"
+    must_appear_in_target: false
+    notes: "Legacy Better Auth signing secret."
+  - key: "VERCEL_APP_CLIENT_ID, VERCEL_APP_CLIENT_SECRET, VERCEL_APP_AUTH_METHOD"
+    source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:29"
+    source: env
+    default_value: "client_secret_post for VERCEL_APP_AUTH_METHOD"
+    must_appear_in_target: false
+    notes: "Legacy Vercel OAuth configuration."

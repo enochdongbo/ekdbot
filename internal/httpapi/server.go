@@ -16,30 +16,54 @@ import (
 type requestIDKey struct{}
 
 type Server struct {
-	repository task.Repository
-	token      string
-	principal  auth.Principal
-	logger     *slog.Logger
+	repository   task.Repository
+	token        string
+	principal    auth.Principal
+	login        *auth.MagicLinkService
+	frontend     http.Handler
+	secureCookie bool
+	logger       *slog.Logger
+}
+
+type Options struct {
+	Login        *auth.MagicLinkService
+	Frontend     http.Handler
+	SecureCookie bool
 }
 
 func New(repository task.Repository, token string, principal auth.Principal, logger *slog.Logger) *Server {
+	return NewWithOptions(repository, token, principal, logger, Options{})
+}
+
+func NewWithOptions(repository task.Repository, token string, principal auth.Principal, logger *slog.Logger, options Options) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Server{
-		repository: repository,
-		token:      token,
-		principal:  principal,
-		logger:     logger,
+		repository:   repository,
+		token:        token,
+		principal:    principal,
+		login:        options.Login,
+		frontend:     options.Frontend,
+		secureCookie: options.SecureCookie,
+		logger:       logger,
 	}
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", s.health)
+	mux.HandleFunc("/v1/auth/magic-links", s.magicLinkRequest)
+	mux.HandleFunc("/v1/auth/verify", s.verifyMagicLink)
+	mux.HandleFunc("/v1/auth/session", s.currentSession)
+	mux.HandleFunc("/v1/auth/logout", s.logout)
 	mux.Handle("/v1/tasks", s.requireBearer(http.HandlerFunc(s.tasks)))
 	mux.Handle("/v1/tasks/", s.requireBearer(http.HandlerFunc(s.taskByID)))
-	mux.HandleFunc("/", s.notFound)
+	if s.frontend != nil {
+		mux.Handle("/", s.frontend)
+	} else {
+		mux.HandleFunc("/", s.notFound)
+	}
 	return s.withRequestID(mux)
 }
 
@@ -59,13 +83,28 @@ func (s *Server) withRequestID(next http.Handler) http.Handler {
 
 func (s *Server) requireBearer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !auth.ValidateBearer(r.Header.Get("Authorization"), s.token) {
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "A valid bearer token is required.", requestIDFromContext(r.Context()))
+		if s.token != "" && auth.ValidateBearer(r.Header.Get("Authorization"), s.token) {
+			ctx := auth.WithPrincipal(r.Context(), s.principal)
+			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
-		ctx := auth.WithPrincipal(r.Context(), s.principal)
-		next.ServeHTTP(w, r.WithContext(ctx))
+		if s.login != nil {
+			if cookie, err := r.Cookie(auth.SessionCookieName); err == nil && cookie.Value != "" {
+				_, valid, lookupErr := s.login.LookupSession(r.Context(), cookie.Value)
+				if lookupErr != nil {
+					s.logger.Error("session lookup failed", "request_id", requestIDFromContext(r.Context()), "error", lookupErr)
+					writeProblem(w, r, http.StatusInternalServerError, "Internal Server Error", "The request could not be completed.", requestIDFromContext(r.Context()))
+					return
+				}
+				if valid {
+					ctx := auth.WithPrincipal(r.Context(), s.principal)
+					next.ServeHTTP(w, r.WithContext(ctx))
+					return
+				}
+			}
+		}
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "A valid session or bearer token is required.", requestIDFromContext(r.Context()))
 	})
 }
 
@@ -107,7 +146,7 @@ func (s *Server) taskByID(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, ok := auth.PrincipalFromContext(r.Context())
 	if !ok {
-		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "A valid bearer token is required.", requestIDFromContext(r.Context()))
+		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "A valid session or bearer token is required.", requestIDFromContext(r.Context()))
 		return
 	}
 	item, err := s.repository.Get(r.Context(), principal.TenantID, id)

@@ -1,0 +1,45 @@
+flows:
+  - name: "Better Auth session cookie to home route"
+    medium: cookie
+    key: "Better Auth session cookie"
+    writer:
+      unit: auth-api
+      source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:35"
+    reader:
+      unit: chat-home
+      source_loc: "../ekdbot-vercel-source-review/app/_components/authenticated-agent-chat.tsx:17"
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Sign in, request GET /, and verify the authenticated chat and account control render; clear the cookie and verify SignIn renders."
+    notes: "Better Auth issues the browser session cookie; the server component reads it from request headers."
+
+  - name: "Better Auth session cookie to Eve channel"
+    medium: cookie
+    key: "Better Auth session cookie"
+    writer:
+      unit: auth-api
+      source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:35"
+    reader:
+      unit: agent-runtime
+      source_loc: "../ekdbot-vercel-source-review/agent/channels/eve.ts:6"
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Call an Eve channel endpoint with and without the authenticated cookie and verify principal attribution is present only for the signed-in request."
+    notes: "The channel converts the Better Auth user ID, email, name, and optional image into Eve principal attributes."
+
+  - name: "Session URL to resumed Eve stream"
+    medium: request-attribute
+    key: "sessionId route parameter"
+    writer:
+      unit: chat-resume-session
+      source_loc: "../ekdbot-vercel-source-review/app/s/[sessionId]/page.tsx:9"
+    reader:
+      unit: agent-runtime
+      source_loc: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:64"
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Open an existing /s/{sessionId} URL and verify the conversation resumes from stream index 0 without starting a new session."
+    notes: "The route parameter becomes the initial session ID and enables Eve resume behavior."

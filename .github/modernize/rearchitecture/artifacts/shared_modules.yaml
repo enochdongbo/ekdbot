@@ -1,0 +1,74 @@
+modules:
+  - name: authenticated-chat
+    kind: mixin
+    source_loc: "../ekdbot-vercel-source-review/app/_components/authenticated-agent-chat.tsx:6"
+    used_by_units: [chat-home, chat-new-session, chat-resume-session]
+    fields:
+      - name: AuthenticatedAgentChat
+        type: "React async component with optional sessionId and sessionless props"
+      - name: AccountControl
+        type: "React component receiving email, image, and name"
+      - name: SignIn
+        type: "React component"
+    god_class: false
+    split_candidate: false
+    migration_strategy: extract
+    notes: "Shared route gate; development bypasses authentication, production renders SignIn without a session and account controls with a session."
+
+  - name: agent-chat-ui
+    kind: mixin
+    source_loc: "../ekdbot-vercel-source-review/app/_components/agent-chat.tsx:40"
+    used_by_units: [chat-home, chat-new-session, chat-resume-session]
+    fields:
+      - name: AgentChat
+        type: "React component with optional sessionId and sessionless props"
+      - name: useEveAgent
+        type: "Eve React hook"
+      - name: initialSession
+        type: "optional sessionId and streamIndex"
+      - name: resume
+        type: "boolean derived from sessionId"
+      - name: send
+        type: "text or message-parts submission; uses steer policy during an open turn"
+      - name: cancel
+        type: "asynchronous active-turn cancellation"
+      - name: respond
+        type: "asynchronous interaction-answer submission"
+    god_class: false
+    split_candidate: false
+    migration_strategy: extract
+    notes: "Shared conversation UI and streaming state; includes file attachments, pending activity, interaction questions, cancellation, error display, and route replacement."
+
+  - name: auth-session
+    kind: config
+    source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:35"
+    used_by_units: [chat-home, chat-new-session, chat-resume-session, auth-api, agent-runtime]
+    fields:
+      - name: auth
+        type: "BetterAuth instance"
+      - name: session
+        type: "eight-hour cookie-cached session with refresh disabled"
+      - name: getAllowedHosts
+        type: "function returning development or configured Vercel deployment hosts"
+      - name: socialProviders.vercel
+        type: "Vercel OAuth provider"
+    god_class: false
+    split_candidate: false
+    migration_strategy: extract
+    notes: "Authentication configuration is shared by the auth API, route gate, and Eve channel; the entire provider/session implementation is replaced."
+
+  - name: runtime-config
+    kind: config
+    source_loc: "internal/config/config.go:20"
+    used_by_units: [api-process, migration-cli]
+    fields:
+      - name: Load
+        type: "func() (Config, error)"
+      - name: Config
+        type: "loopback listen address, database URL, API token, tenant ID, actor ID"
+      - name: ReadDatabaseURL
+        type: "func() (string, error)"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Runtime and migration commands share protected credential-file handling and PostgreSQL URL validation."

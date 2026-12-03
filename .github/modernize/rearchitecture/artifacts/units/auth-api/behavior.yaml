@@ -1,0 +1,30 @@
+unit: auth-api
+side_effects:
+  - source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:35"
+    effect: "Issue and validate an eight-hour Better Auth cookie-cached session."
+    must_preserve: false
+  - source_loc: "../ekdbot-vercel-source-review/app/_components/web-chat-auth.tsx:25"
+    effect: "Redirect the user to Vercel OAuth with callback URL /."
+    must_preserve: false
+branches:
+  - source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:8"
+    condition: "NODE_ENV is development"
+    behavior: "Allow localhost hosts and use development placeholder configuration values."
+    must_preserve: false
+  - source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:14"
+    condition: "Production deployment host list is empty"
+    behavior: "Fail auth configuration rather than accepting an untrusted host."
+    must_preserve: true
+error_paths:
+  - source_loc: "../ekdbot-vercel-source-review/app/_components/web-chat-auth.tsx:30"
+    trigger: "OAuth call fails or returns an error"
+    outcome: "Show a generic sign-in failure message and re-enable the sign-in button."
+    contract: "User-visible text: 'Sign-in failed. Try again.'"
+    must_preserve: true
+  - source_loc: "../ekdbot-vercel-source-review/lib/auth.ts:22"
+    trigger: "A required production auth environment variable is missing"
+    outcome: "Fail auth initialization with a missing-variable error."
+    contract: "Startup/configuration error; no successful fallback."
+    must_preserve: true
+concurrency:
+  model: async

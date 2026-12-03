@@ -1,0 +1,53 @@
+unit: task-api
+side_effects:
+  - source_loc: "internal/httpapi/server.go:39"
+    effect: "GET /healthz performs a PostgreSQL ping with a two-second timeout."
+    must_preserve: true
+  - source_loc: "internal/httpapi/tasks.go:53"
+    effect: "Create a pending task and a task.created audit event atomically; duplicate idempotency keys replay the stored task."
+    must_preserve: true
+branches:
+  - source_loc: "internal/httpapi/server.go:72"
+    condition: "Health method is not GET or database ping fails"
+    behavior: "Return 405 with Allow or 503 problem details; do not expose database error details."
+    must_preserve: true
+  - source_loc: "internal/httpapi/tasks.go:49"
+    condition: "Idempotency key already exists with different canonical request content"
+    behavior: "Return 409 Conflict."
+    must_preserve: true
+  - source_loc: "internal/httpapi/tasks.go:114"
+    condition: "Task count exceeds requested page limit"
+    behavior: "Return a deterministic next cursor based on created_at and ID."
+    must_preserve: true
+  - source_loc: "internal/httpapi/server.go:99"
+    condition: "Task ID is not a UUID or task is absent from the authenticated tenant"
+    behavior: "Return 400 for invalid ID and 404 for absent/other-tenant task."
+    must_preserve: true
+error_paths:
+  - source_loc: "internal/httpapi/server.go:50"
+    trigger: "Request ID generation fails"
+    outcome: "Return 503 problem details."
+    contract: "application/problem+json with request_id field."
+    must_preserve: true
+  - source_loc: "internal/httpapi/tasks.go:30"
+    trigger: "Content type, request body, title, description, idempotency key, cursor, or query parameter is invalid"
+    outcome: "Return an explicit 400, 413, or 415 problem response."
+    contract: "Problem Details JSON; input body capped at 1 MiB."
+    must_preserve: true
+  - source_loc: "internal/httpapi/server.go:44"
+    trigger: "Task request has no valid bearer token"
+    outcome: "Return 401 and WWW-Authenticate: Bearer."
+    contract: "application/problem+json."
+    must_preserve: true
+  - source_loc: "internal/httpapi/tasks.go:137"
+    trigger: "Repository operation fails"
+    outcome: "Log request ID and operation server-side; return generic 500 problem details."
+    contract: "Do not expose database details to the client."
+    must_preserve: true
+concurrency:
+  model: async
+  tx_boundary:
+    source_loc: "internal/store/postgres.go:49"
+    scope: "Task insertion, task.created event insertion, and commit are one transaction. Idempotent replay reads the existing task and commits without inserting another event."
+    isolation: "PostgreSQL default transaction isolation"
+    must_preserve: true

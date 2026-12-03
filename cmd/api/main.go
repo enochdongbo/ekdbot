@@ -7,13 +7,16 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"ekdbot/control-plane/internal/auth"
 	"ekdbot/control-plane/internal/config"
+	"ekdbot/control-plane/internal/email"
 	"ekdbot/control-plane/internal/httpapi"
 	"ekdbot/control-plane/internal/store"
+	"ekdbot/control-plane/internal/website"
 )
 
 func main() {
@@ -24,6 +27,10 @@ func main() {
 }
 
 func run() error {
+	if err := config.LoadLocalEnv(); err != nil {
+		return err
+	}
+
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	cfg, err := config.Load()
 	if err != nil {
@@ -38,11 +45,37 @@ func run() error {
 	}
 	defer repository.Close()
 
-	handler := httpapi.New(
+	var mailer auth.MagicLinkMailer
+	if cfg.EmailAPIKey != "" {
+		emailClient, err := email.NewClient(email.Config{
+			APIKey: cfg.EmailAPIKey,
+			APIURL: cfg.EmailAPIURL,
+			From:   cfg.EmailFrom,
+		})
+		if err != nil {
+			return err
+		}
+		mailer = emailClient
+	}
+	login, err := auth.NewMagicLinkService(repository, mailer, cfg.OwnerEmail, cfg.PublicURL)
+	if err != nil {
+		return err
+	}
+	site, err := website.New()
+	if err != nil {
+		return err
+	}
+
+	handler := httpapi.NewWithOptions(
 		repository,
 		cfg.APIToken,
 		auth.Principal{TenantID: cfg.TenantID, ActorID: cfg.ActorID},
 		logger,
+		httpapi.Options{
+			Login:        login,
+			Frontend:     site,
+			SecureCookie: strings.HasPrefix(cfg.PublicURL, "https://"),
+		},
 	).Handler()
 	server := &http.Server{
 		Addr:              cfg.ListenAddr,
