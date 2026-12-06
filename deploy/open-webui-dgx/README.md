@@ -6,11 +6,14 @@ container is bound to host loopback only; the public route uses the existing
 Hostinger VPS and `bot.ekddigital.com`. The directory name and an obscure URL
 are not security controls.
 
-The existing `ekdbot.ekddigital.com` deployment remains unchanged. This host
-uses the existing PostgreSQL database on the Hostinger VPS; its connection URL
-is currently stored in Vercel Production as `DATABASE_URL`. Only Open WebUI's
-own migrations may be run against it. Back up the database before first
-startup. The Go migration tool must never be used on this database.
+`bot.ekddigital.com` is the canonical public URL for this Open WebUI deployment;
+traffic goes through the Hostinger VPS to the DGX, not through Vercel. The
+separate `ekdbot.ekddigital.com` deployment and its Vercel project remain
+unchanged. The PostgreSQL URL was originally sourced from Vercel Production's
+encrypted `DATABASE_URL`, but runtime reads the value only from the protected
+DGX `.env` file. Only Open WebUI's own migrations may be run against that
+database. Back up the database before first startup. The Go migration tool
+must never be used on this database.
 
 ## Host files and runtime
 
@@ -25,6 +28,7 @@ DATABASE_URL=<existing Hostinger VPS PostgreSQL URL>
 WEBUI_SECRET_KEY=<stable random secret generated on the DGX>
 ENABLE_SIGNUP=false
 ENABLE_INITIAL_ADMIN_SIGNUP=false
+OLLAMA_BASE_URL=http://host.docker.internal:11435
 ```
 
 The production Compose file also enforces `WEBUI_NAME=EKDBot`,
@@ -41,9 +45,48 @@ loopback-only and the user table is empty, create the owner account, then
 disable it before enabling public ingress. Never share the administrator
 password in chat.
 
-Model-provider/GPU connections are configured separately after the
-application is healthy; the Open WebUI container does not need host GPU access
-to serve its UI and API.
+The Open WebUI container does not need host GPU access. Its selected coding
+model is served by Ollama on Dongbo and reached through the private,
+host-key-pinned tunnel described below.
+
+## Private Dongbo model access
+
+After the persistent tunnel is installed, `OLLAMA_BASE_URL` should point to
+`http://host.docker.internal:11435`. Compose maps
+`host.docker.internal` to Docker's host gateway; the model tunnel binds only to
+`172.17.0.1:11435` on the Docker bridge. It forwards to Dongbo's
+`127.0.0.1:11434`, where `qwen3-coder:30b` is pinned to GPU 3. No Ollama port
+is exposed on a public interface.
+
+Install `open-webui-dongbo-model-tunnel.service` as a system service on Spark.
+It uses the dedicated `/home/ci2p/.ssh/spark-dongbo-ollama-forward_ed25519`
+key and the pinned host key in `/home/ci2p/.ssh/known_hosts-dongbo`. The
+matching Dongbo `authorized_keys` entry must allow only forwarding to
+`127.0.0.1:11434` and deny interactive commands. The private key must remain
+mode `0600`; never copy it to the repository or chat.
+
+On Dongbo, install the tracked `deploy/dongbo/qwen3-coder-ollama.service` and
+`qwen3-coder-prewarm.service` units. The Ollama server remains bound to
+loopback, defaults to keeping the model resident, and the prewarm unit loads
+the model after boot. Verify `ollama ps` reports `qwen3-coder:30b` on GPU and
+`nvidia-smi` maps its CUDA UUID to GPU 3.
+
+Install the files from a trusted checkout, then enable the services:
+
+```sh
+sudo install -o root -g root -m 0644 \
+  deploy/open-webui-dgx/open-webui-dongbo-model-tunnel.service \
+  /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now open-webui-dongbo-model-tunnel.service
+```
+
+On Dongbo, install the two tracked units in `/etc/systemd/system/` and the
+prewarm script at `/data/dongbo/bin/prewarm-qwen3-coder.py` (owner `dongbo`,
+mode `0755`), then run `sudo systemctl daemon-reload` and enable
+`qwen3-coder-ollama.service` plus `qwen3-coder-prewarm.service`. Stop the
+previous manually launched Ollama watchdog before starting the new service to
+avoid a port conflict.
 
 ## Public ingress
 
@@ -112,6 +155,16 @@ Pushes to feature branches do not deploy; merge to `main` to release.
 - The private `.env` is mode `0600`; the only database user is the owner.
   Public signup and initial-admin signup are disabled. The Compose file forces
   both authentication cookie security flags on.
+- `bot.ekddigital.com` remains the canonical public URL; it is served by the
+  VPS-to-Spark route, not Vercel. Do not change the separate
+  `ekdbot.ekddigital.com` deployment.
+- The direct Spark-to-Dongbo tunnel and Dongbo systemd/prewarm units are
+  prepared in the repository and have been validated with a temporary
+  host-key-pinned tunnel, but privileged installation is still pending. Until
+  then, the live WebUI still uses its existing session-scoped VPS relay.
+- Spark's local Qwen3-8B, Qwen3-32B, and Whisper Base/Kokoro services are
+  active on loopback. The speech service health endpoint returns 200; no Titan
+  service is in use, and Open WebUI voice integration remains a separate task.
 - The restricted tunnel service is active and public
   `https://bot.ekddigital.com/ready` returns 200. Owner sign-in has not yet
   been independently verified.

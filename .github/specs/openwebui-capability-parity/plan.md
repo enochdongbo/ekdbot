@@ -6,7 +6,7 @@
 
 Adopt the official Open WebUI v0.9.1 source as EKDBot's only application for this deployment, retaining its license notices and recording the exact upstream commit. Do not extend or deploy the old Go/SvelteKit application or add a parallel frontend. The user changed the deployment target after Vercel's 7.83 GB function bundle exceeded the 5.12 GB extended limit: run an ARM64 image built from that pinned source on the AskOrAct DGX Spark and expose it at `bot.ekddigital.com` through the existing Hostinger VPS. Keep `ekdbot.ekddigital.com` unchanged. Publish images to private GHCR from `main`; the Spark poller tests candidates with isolated SQLite and promotes only healthy immutable digests. Migration-changing releases require explicit approval after a fresh production backup. Model worker and legacy feature integrations are deferred.
 
-Open WebUI's existing capabilities are the baseline; EKDBot-specific workers, policies, and extensions are the additions. Use EKDBot branding only while there are no more than 50 end users in any rolling 30-day period, allow first-admin setup only on the protected deployment while the user table is empty, block subsequent self-signup, and retain all Open WebUI license notices. Do not modify or couple to AskOrAct.
+Open WebUI's existing capabilities are the baseline; EKDBot-specific workers, policies, and extensions are the additions. Use EKDBot branding only while there are no more than 50 end users in any rolling 30-day period, allow first-admin setup only on the protected deployment while the user table is empty, block subsequent self-signup, and retain all Open WebUI license notices. Do not modify AskOrAct. Direct local-model integration is approved for the active deployment; legacy Go worker and feature integrations remain deferred.
 
 ### Current capability baseline
 
@@ -27,6 +27,7 @@ Open WebUI's existing capabilities are the baseline; EKDBot-specific workers, po
 - All model/worker queues, uploads, transcripts, stored files, scheduled work, and workspaces need explicit size, time, concurrency, and retention limits.
 - The current agent queue accepts at most eight pending or running jobs per tenant; capacity failures must be explicit, not silently dropped or auto-retried.
 - The Open WebUI deployment is one application container on the DGX with persistent files under `~/.local/share/ekdbot/open-webui/data`. Keep the existing EKDBot deployment separate and unchanged.
+- Use `bot.ekddigital.com` as the canonical public Open WebUI URL through the Hostinger VPS and Spark. Vercel is not in the request path; do not attach this hostname to Vercel or retire the separate existing project without explicit direction.
 - Reuse the existing PostgreSQL database on the Hostinger VPS (referenced by Vercel Production's encrypted `DATABASE_URL`) for Open WebUI, but keep the Go migration tool out of this deployment. The reviewed core table names are distinct; back up the database before Open WebUI's startup migrations.
 - Bind the DGX app only to loopback. Public access must use HTTPS through a loopback-only reverse SSH tunnel and the existing Hostinger VPS Nginx. Do not expose the DGX app port directly.
 - Keep initial-admin signup enabled only for loopback bootstrap; disable it before enabling public ingress. Block subsequent self-signup.
@@ -39,7 +40,7 @@ Open WebUI's existing capabilities are the baseline; EKDBot-specific workers, po
 ## Technical Context
 
 - **Language/Version**: Upstream Open WebUI v0.9.1 uses Python 3.11–3.12 and Svelte 5; EKDBot keeps Go 1.27 and its Spark Python worker.
-- **Primary Dependencies**: Pinned upstream Open WebUI `v0.9.1` source built as an ARM64 Docker image and published to private GHCR. External model/worker connections are deferred.
+- **Primary Dependencies**: Pinned upstream Open WebUI `v0.9.1` source built as an ARM64 Docker image and published to private GHCR. The selected Dongbo Ollama model is the only cross-host model connection; legacy Go worker integrations remain deferred.
 - **Storage**: Reuse the existing Hostinger VPS PostgreSQL database referenced by `DATABASE_URL`. The reviewed Open WebUI and legacy Go core table names are distinct; run only Open WebUI's migrations, and back up the database before its first startup. Persist application files under `~/.local/share/ekdbot/open-webui/data`.
 - **Testing**: Upstream/frontend checks, focused Python API tests, Go `testing`/`httptest`, isolated PostgreSQL, HTTPS routing smoke tests through the VPS ingress, and bounded hardware checks for Dongbo/Spark.
 - **Target Platform**: AskOrAct DGX Spark Docker host, with the existing Hostinger VPS as public HTTPS ingress for `bot.ekddigital.com`.
@@ -86,6 +87,13 @@ Tasks:
 Tasks:
 - [ ] T047 Deferred: no Go endpoint or worker bridge is part of the Open WebUI-only deployment.
 - [ ] T048 Smoke-test the protected DGX app and final HTTPS URL for Open WebUI availability and owner sign-in; verify the existing PostgreSQL connection and Open WebUI-created tables without running legacy Go migrations.
+
+#### Step 0.4: Connect the approved Dongbo coding model
+- **Requirements**: REQ-005, REQ-027, REQ-030
+- **Description**: Connect Open WebUI to the selected Dongbo Qwen model through a direct, host-key-pinned SSH forward bound only to Docker's host gateway. Keep the Ollama API loopback-only on Dongbo and the model pinned to GPU 3.
+
+Tasks:
+- [ ] T052 Install and verify persistent systemd units for the Dongbo Qwen3-Coder server/prewarm and Spark-to-Dongbo tunnel; configure Open WebUI to use the private tunnel, confirm warm latency and GPU 3 residency, and ensure no raw model port is public.
 
 **Execution note**: Existing tasks T001–T042 were authored for the former native Go/Svelte UI and are not executable until their UI paths, ownership, and acceptance criteria are remapped to the adopted Open WebUI foundation. Do not continue those tasks by adding duplicate native chat features.
 

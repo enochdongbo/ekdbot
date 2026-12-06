@@ -1,0 +1,21 @@
+[Unit]
+Description=EKDBot private Ollama tunnel to Dongbo GPU 3
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=ci2p
+Group=ci2p
+ExecStart=/usr/bin/ssh -F /dev/null -N -T -p 22 -i /home/ci2p/.ssh/spark-dongbo-ollama-forward_ed25519 -o UserKnownHostsFile=/home/ci2p/.ssh/known_hosts-dongbo -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o TCPKeepAlive=yes -o ConnectTimeout=15 -L 172.17.0.1:11435:127.0.0.1:11434 dongbo@172.16.227.22
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

@@ -14,6 +14,11 @@ Go/SvelteKit project is out of the deployment scope; this phase does not reuse
 its endpoints. The AskOrAct application and code are not modified or connected
 to EKDBot; the DGX is used only as hosting infrastructure.
 
+`bot.ekddigital.com` is the canonical public URL for Open WebUI and is not
+hosted or routed through Vercel. Keep the existing `ekdbot.ekddigital.com`
+deployment and its separate Vercel project unchanged unless the user
+explicitly requests its retirement.
+
 The repository also retains the earlier Go control-plane and worker code.
 Those endpoints and workers are not deployed or connected in this Open WebUI
 phase; their API and configuration details below are legacy reference only.
@@ -33,18 +38,21 @@ phase; their API and configuration details below are legacy reference only.
 
 - The AskOrAct DGX Spark runs Ubuntu 24.04 with Docker Compose and supports the
   pinned upstream ARM64 Open WebUI image.
-- The existing persistent PostgreSQL database configured by Vercel's
-  `DATABASE_URL` will be reused for Open WebUI. Uploaded-file persistence still
-  needs a durable storage strategy before production use.
+- The existing persistent PostgreSQL database will be reused for Open WebUI.
+  Its URL was originally sourced from Vercel's encrypted `DATABASE_URL` and is
+  read at runtime from the protected DGX `.env`; Vercel is not in the request
+  path. Uploaded-file persistence still needs a durable storage strategy before
+  production use.
 - Go is needed only for local development/tests of the legacy control-plane
   code, not to run Open WebUI.
 
 ## Configuration
 
-Open WebUI will use the existing PostgreSQL database on the Hostinger VPS; its
-connection URL is currently stored as Vercel Production's encrypted
-`DATABASE_URL`. Do not replace or print its secret value. The URL is
-transferred to a mode-`0600` `.env` file on the DGX and is not committed. A
+Open WebUI will use the existing PostgreSQL database on the Hostinger VPS. Its
+connection URL was sourced from Vercel Production's encrypted `DATABASE_URL`;
+the running application reads it only from a mode-`0600` `.env` file on the
+DGX and does not depend on Vercel at request time. Do not replace or print its
+secret value. The URL is not committed. A
 static table-name review found no direct overlap between Open WebUI's current
 core tables and the retained Go control-plane tables (`chat_message` in Open
 WebUI versus `chat_messages` in Go). Back up the database before first

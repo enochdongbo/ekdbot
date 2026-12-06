@@ -1,0 +1,22 @@
+[Unit]
+Description=Ollama Qwen3-Coder server on Dongbo GPU 3
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dongbo
+Group=dongbo
+Environment=OLLAMA_KEEP_ALIVE=-1
+ExecStart=/data/dongbo/bin/ollama-serve.sh
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

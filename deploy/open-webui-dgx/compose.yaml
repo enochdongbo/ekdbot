@@ -15,6 +15,7 @@ services:
       WEBUI_URL: https://bot.ekddigital.com
       WEBUI_NAME: EKDBot
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:?OLLAMA_BASE_URL must be set}
       ENABLE_SIGNUP: "false"
       ENABLE_INITIAL_ADMIN_SIGNUP: "false"
       WEBUI_AUTH_COOKIE_SECURE: "true"

@@ -1975,6 +1975,12 @@ Temporal, additional model servers and separate integrations can be added when r
 - Keep public model access behind an authenticated gateway with rate limits.
 - Prefer private, authenticated links between model hosts; never expose raw
   inference ports anonymously.
+- Keep `https://bot.ekddigital.com` as the canonical public Open WebUI URL,
+  routed through the existing Hostinger VPS to Spark. Do not attach this
+  hostname to Vercel or change the separate `ekdbot.ekddigital.com` deployment.
+- The running Open WebUI reads its database URL from Spark's protected `.env`;
+  Vercel is not in its request path. Do not disconnect or retire the separate
+  Vercel project without an explicit user request.
 
 ---
 
