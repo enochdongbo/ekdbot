@@ -93,7 +93,7 @@ Tasks:
 - **Description**: Connect Open WebUI to the selected Dongbo Qwen model through a direct, host-key-pinned SSH forward bound only to Docker's host gateway. Keep the Ollama API loopback-only on Dongbo and the model pinned to GPU 3.
 
 Tasks:
-- [ ] T052 Install and verify persistent systemd units for the Dongbo Qwen3-Coder server/prewarm and Spark-to-Dongbo tunnel; configure Open WebUI to use the private tunnel, confirm warm latency and GPU 3 residency, and ensure no raw model port is public.
+- [ ] T052 Install and verify Dongbo user-systemd units for the Qwen3-Coder server/prewarm and a Spark system tunnel; configure Open WebUI to use the private tunnel, confirm warm latency and GPU 3 residency, and ensure no raw model port is public. Verify user-manager persistence and request administrator-enabled lingering only if boot/logout persistence is required.
 
 **Execution note**: Existing tasks T001–T042 were authored for the former native Go/Svelte UI and are not executable until their UI paths, ownership, and acceptance criteria are remapped to the adopted Open WebUI foundation. Do not continue those tasks by adding duplicate native chat features.
 

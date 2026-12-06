@@ -65,10 +65,11 @@ matching Dongbo `authorized_keys` entry must allow only forwarding to
 `127.0.0.1:11434` and deny interactive commands. The private key must remain
 mode `0600`; never copy it to the repository or chat.
 
-On Dongbo, install the tracked `deploy/dongbo/qwen3-coder-ollama.service` and
-`qwen3-coder-prewarm.service` units. The Ollama server remains bound to
-loopback, defaults to keeping the model resident, and the prewarm unit loads
-the model after boot. Verify `ollama ps` reports `qwen3-coder:30b` on GPU and
+On Dongbo, the Ollama and prewarm units are user services and do not require
+sudo. Install them under `~/.config/systemd/user/` and the prewarm script under
+`~/.local/bin/`. The Ollama server remains bound to loopback, defaults to
+keeping the model resident, and the prewarm unit loads the model when the user
+service manager starts. Verify `ollama ps` reports `qwen3-coder:30b` on GPU and
 `nvidia-smi` maps its CUDA UUID to GPU 3.
 
 Install the files from a trusted checkout, then enable the services:
@@ -81,12 +82,29 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now open-webui-dongbo-model-tunnel.service
 ```
 
-On Dongbo, install the two tracked units in `/etc/systemd/system/` and the
-prewarm script at `/data/dongbo/bin/prewarm-qwen3-coder.py` (owner `dongbo`,
-mode `0755`), then run `sudo systemctl daemon-reload` and enable
-`qwen3-coder-ollama.service` plus `qwen3-coder-prewarm.service`. Stop the
-previous manually launched Ollama watchdog before starting the new service to
-avoid a port conflict.
+On Dongbo, install the user units and prewarm script without sudo:
+
+```sh
+install -Dm0644 /tmp/ekdbot-model-install-999fc9c/qwen3-coder-ollama.service \
+  "$HOME/.config/systemd/user/qwen3-coder-ollama.service"
+install -Dm0644 /tmp/ekdbot-model-install-999fc9c/qwen3-coder-prewarm.service \
+  "$HOME/.config/systemd/user/qwen3-coder-prewarm.service"
+install -Dm0755 /tmp/ekdbot-model-install-999fc9c/prewarm-qwen3-coder.py \
+  "$HOME/.local/bin/prewarm-qwen3-coder.py"
+systemctl --user daemon-reload
+```
+
+Stop the existing manually launched Ollama watchdog before enabling the user
+service to avoid a port conflict. Then enable both units with
+`systemctl --user enable --now qwen3-coder-ollama.service` and
+`systemctl --user enable --now qwen3-coder-prewarm.service`.
+
+User services run without root, but with systemd lingering disabled they stop
+after the last Dongbo login and do not start before the next login after a
+reboot. Dongbo currently has lingering disabled. An administrator must enable
+lingering once if the model must run across logout and reboot; do not enable it
+without that authorization. The Spark tunnel remains a system service and
+still requires administrator installation.
 
 ## Public ingress
 
@@ -158,10 +176,12 @@ Pushes to feature branches do not deploy; merge to `main` to release.
 - `bot.ekddigital.com` remains the canonical public URL; it is served by the
   VPS-to-Spark route, not Vercel. Do not change the separate
   `ekdbot.ekddigital.com` deployment.
-- The direct Spark-to-Dongbo tunnel and Dongbo systemd/prewarm units are
-  prepared in the repository and have been validated with a temporary
-  host-key-pinned tunnel, but privileged installation is still pending. Until
-  then, the live WebUI still uses its existing session-scoped VPS relay.
+- The direct Spark-to-Dongbo tunnel and Dongbo user units are prepared in the
+  repository and have been validated with a temporary host-key-pinned tunnel.
+  Dongbo user units do not need sudo, but its user service manager currently
+  has lingering disabled. The Spark tunnel still needs system-level
+  installation; until then, the live WebUI uses its existing session-scoped
+  VPS relay.
 - Spark's local Qwen3-8B, Qwen3-32B, and Whisper Base/Kokoro services are
   active on loopback. The speech service health endpoint returns 200; no Titan
   service is in use, and Open WebUI voice integration remains a separate task.

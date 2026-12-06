@@ -5,15 +5,10 @@ After=qwen3-coder-ollama.service
 
 [Service]
 Type=oneshot
-User=dongbo
-Group=dongbo
-ExecStart=/usr/bin/python3 /data/dongbo/bin/prewarm-qwen3-coder.py
+ExecStart=/usr/bin/python3 %h/.local/bin/prewarm-qwen3-coder.py
 TimeoutStartSec=240
 UMask=0077
 NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=full
-ProtectHome=read-only
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target
