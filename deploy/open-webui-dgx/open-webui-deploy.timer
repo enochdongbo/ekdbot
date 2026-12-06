@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodically check for a validated EKDBot Open WebUI release
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+RandomizedDelaySec=60
+Persistent=true
+Unit=open-webui-deploy.service
+
+[Install]
+WantedBy=timers.target

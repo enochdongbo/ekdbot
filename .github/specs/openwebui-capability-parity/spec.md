@@ -5,19 +5,20 @@
 **Feature Branch**: Not assigned
 **Created**: 2026-12-02
 **Status**: Draft
-**Input**: User requests a complete AI workspace inspired by Open WebUI's capabilities, implemented in EKDBot's existing languages and infrastructure with additional improvements.
+**Input**: User requests EKDBot to adopt the official Open WebUI v0.9.1 source as its application foundation, retain the existing EKDBot worker/control-plane capabilities, and deploy the application on the AskOrAct DGX Spark behind the existing Hostinger VPS.
 
 ## Scope Baseline
 
-- **Discovery method**: Reviewed Open WebUI's official feature index, linked capability documentation, its public documentation index, and the existing EKDBot architecture research. A prior source checkout was used to study chat and voice interaction patterns; its code and branding are not implementation inputs.
+- **Discovery method**: Reviewed Open WebUI's official feature documentation and the v0.9.1 upstream source/license, alongside the existing EKDBot architecture and worker contracts.
 - **Total items discovered**: 12 capability domains grouped from the public product documentation.
 - **Items in scope**: 12. All documented capability domains relevant to an AI workspace are included for staged delivery. Provider-specific products are grouped behind provider/standard adapters rather than counted as separate features.
 - **Capability domains**: conversations and chat; model/provider management; voice and media; knowledge and document retrieval; web research; workspace and extensions; notes and memory; agent execution; productivity and automation; collaboration; identity and access; administration and deployment.
 
 ### Scope and implementation boundaries
 
-- Build a native EKDBot experience using its established Go, PostgreSQL, SvelteKit, and distributed-worker direction. The existing architecture research describes an earlier, smaller task-control-plane baseline; refresh it before implementation planning so the plan reflects the current chat and worker work.
-- Use Open WebUI's publicly documented user capabilities and observed interaction patterns as product research. Open WebUI's source license includes a deployment-dependent restriction on removing its branding. This specification does not authorize wholesale source or distinctive-expression porting, or use of Open WebUI branding. Any separately proposed source reuse requires a file-specific license review and required notices.
+- Use the official Open WebUI v0.9.1 source as EKDBot's primary UI and application backend foundation. Keep its upstream license files and notices intact, record the upstream commit, and keep the code inside the EKDBot repository. Do not edit or link the separate AskOrAct project.
+- Build the ARM64 application image only from the pinned upstream Open WebUI v0.9.1 source and publish it to private GHCR from pushes to `main`. Keep the deployment in `/home/ci2p/.local/share/ekdbot/open-webui`, persist application data in its existing bind-mounted `data/` directory, and bind the app to DGX loopback only. The Spark poller must test candidates with an isolated SQLite database and promote immutable image digests only after health checks; migration-changing releases require explicit approval after a fresh production backup. Expose the app at `bot.ekddigital.com` through the existing Hostinger VPS HTTPS proxy and restricted reverse tunnel. Do not deploy the previous Go/SvelteKit application in this phase, create Vercel Services, or change `ekdbot.ekddigital.com`.
+- The user has approved EKDBot branding only while total end users remain at or below 50 in any rolling 30-day period. Permit first-admin bootstrap only on the protected deployment when the Open WebUI user table is empty; block subsequent self-signup and retain Open WebUI license notices. Obtain written/enterprise permission before exceeding the limit or changing this policy.
 - Keep Titan excluded. Keep coding inference on Dongbo, run the agent queue worker on Spark, and allow that worker to reach Dongbo only through a private, authenticated encrypted transport (the selected route is a host-key-pinned SSH tunnel; an authenticated TLS endpoint is an explicit alternative). Keep speech transcription on Spark. Do not enable the cross-host route until connectivity, authentication, and behavior are verified. Other models, TTS engines, image/video providers, and integrations remain unavailable until their connectivity, behavior, resource use, and security are verified.
 - The target includes local-first operation and pluggable external providers. External services must be explicitly configured; the product must not silently send private data to a hosted provider.
 - Agent execution is in scope only with isolated workspaces, explicit permission boundaries, resource limits, and auditable actions. It must not grant an agent unrestricted access to the host.
@@ -169,6 +170,10 @@ As an administrator, I can manage identity, model availability, resource use, op
 - **REQ-025**: The platform MUST support local-first operation with explicit external-provider opt-in, minimize retained intermediate data, and provide auditable controls for data access and processing.
 - **REQ-026**: The interface MUST support keyboard and assistive-technology use, localization-ready text, and installable responsive web access.
 - **REQ-027**: Every in-scope feature MUST be introduced through staged delivery with measurable acceptance tests; unimplemented areas MUST be identified as unavailable rather than implied to work.
+- **REQ-028**: EKDBot MUST use the pinned official Open WebUI source as its primary application foundation, retain all applicable upstream license notices, and keep the imported source within the EKDBot repository.
+- **REQ-029**: EKDBot MUST use its own branding only while the deployment remains within the license's limit of 50 end users in any rolling 30-day period; self-signup MUST remain disabled after the protected first-admin bootstrap unless an authorized license permits a larger audience.
+- **REQ-030**: The ARM64 Open WebUI image MUST be built only from the pinned upstream v0.9.1 source and published to private GHCR from approved `main` updates. The AskOrAct DGX Spark MUST poll and test candidate releases with an isolated SQLite database, then promote immutable image digests only after health checks; migration-changing releases MUST require explicit approval after a fresh production database backup. The active application MUST run by itself in `/home/ci2p/.local/share/ekdbot/open-webui`, with persistent data and a loopback-only application port. The existing Hostinger VPS MUST provide HTTPS ingress for `bot.ekddigital.com` through the restricted reverse tunnel. The deployment MUST NOT add the legacy Go/SvelteKit application or change `ekdbot.ekddigital.com`.
+- **REQ-031**: Work on EKDBot MUST NOT modify, depend on, or share runtime credentials or data with AskOrAct.
 
 ### Key Entities
 

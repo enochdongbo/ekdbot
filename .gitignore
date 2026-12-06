@@ -1,5 +1,6 @@
 .env
 .env.*
+!/open-webui/.env.example
 *.key
 *.pem
 *.db
@@ -12,5 +13,9 @@ node_modules/
 !/internal/website/public/.gitkeep
 /coverage.out
 /secrets/
+/deploy/open-webui-dgx/data/
+/deploy/open-webui-dgx/candidate-data/
+/deploy/open-webui-dgx/ghcr-read-token
+/deploy/open-webui-dgx/docker-auth/
 .DS_Store
 .vercel

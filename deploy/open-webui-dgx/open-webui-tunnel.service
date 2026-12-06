@@ -1,0 +1,14 @@
+[Unit]
+Description=EKDBot Open WebUI reverse tunnel to Hostinger VPS
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=ci2p
+Group=ci2p
+ExecStart=/usr/bin/ssh -F /dev/null -N -T -p 7722 -i /home/ci2p/.ssh/id_ed25519_openwebui_tunnel -o UserKnownHostsFile=/home/ci2p/.ssh/known_hosts -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 127.0.0.1:18080:127.0.0.1:8080 hetawk@31.97.41.230
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,40 @@
+name: ekdbot-open-webui
+
+services:
+  open-webui:
+    image: ${OPEN_WEBUI_IMAGE:-ghcr.io/open-webui/open-webui:v0.9.1}
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - .env
+    environment:
+      WEBUI_URL: https://bot.ekddigital.com
+      WEBUI_NAME: EKDBot
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set}
+      ENABLE_SIGNUP: "false"
+      ENABLE_INITIAL_ADMIN_SIGNUP: "false"
+      WEBUI_AUTH_COOKIE_SECURE: "true"
+      WEBUI_SESSION_COOKIE_SECURE: "true"
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "${WEBUI_BIND_ADDRESS:-127.0.0.1}:${WEBUI_HOST_PORT:-8080}:8080"
+    volumes:
+      - ${WEBUI_DATA_DIR:-./data}:/app/backend/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl --silent --fail --max-time 5 http://127.0.0.1:8080/ready >/dev/null || exit 1
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 2m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"

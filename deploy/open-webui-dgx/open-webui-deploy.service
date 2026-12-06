@@ -1,0 +1,14 @@
+[Unit]
+Description=Check and safely promote EKDBot Open WebUI releases
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=ci2p
+Group=ci2p
+SupplementaryGroups=docker
+WorkingDirectory=/home/ci2p/.local/share/ekdbot/open-webui
+Environment=HOME=/home/ci2p
+ExecStart=/home/ci2p/.local/share/ekdbot/open-webui/deploy-open-webui.sh

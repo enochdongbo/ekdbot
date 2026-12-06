@@ -4,53 +4,90 @@
 
 ## Summary
 
-Deliver the 27 requirements in ordered, independently testable milestones by extending EKDBot's existing Go API, PostgreSQL persistence, SvelteKit SPA, a Spark-hosted agent queue worker that calls the Dongbo coding model through a private host-key-pinned SSH tunnel (or explicitly configured authenticated HTTPS), and the Spark speech worker. Preserve the current runtime and API contracts unless an explicitly versioned additive endpoint is needed. The first release milestone makes chat and voice usable; later milestones add files and knowledge, research, reusable agents/tools, bounded automation and execution, collaboration, and administration.
+Adopt the official Open WebUI v0.9.1 source as EKDBot's only application for this deployment, retaining its license notices and recording the exact upstream commit. Do not extend or deploy the old Go/SvelteKit application or add a parallel frontend. The user changed the deployment target after Vercel's 7.83 GB function bundle exceeded the 5.12 GB extended limit: run an ARM64 image built from that pinned source on the AskOrAct DGX Spark and expose it at `bot.ekddigital.com` through the existing Hostinger VPS. Keep `ekdbot.ekddigital.com` unchanged. Publish images to private GHCR from `main`; the Spark poller tests candidates with isolated SQLite and promotes only healthy immutable digests. Migration-changing releases require explicit approval after a fresh production backup. Model worker and legacy feature integrations are deferred.
 
-The target is functional parity with the documented workspace capabilities, not a port of Open WebUI source or branding. Only publicly documented capabilities and interaction patterns inform the design. Keep Titan excluded; route inference only to the verified local Dongbo and Spark workers. Keep all other providers disabled until an administrator explicitly configures and verifies them. No hosted provider or storage service may receive private data by default.
+Open WebUI's existing capabilities are the baseline; EKDBot-specific workers, policies, and extensions are the additions. Use EKDBot branding only while there are no more than 50 end users in any rolling 30-day period, allow first-admin setup only on the protected deployment while the user table is empty, block subsequent self-signup, and retain all Open WebUI license notices. Do not modify or couple to AskOrAct.
 
 ### Current capability baseline
 
 | Area | Verified/current baseline | Planned outcome |
 |---|---|---|
-| Chat | Go REST endpoints persist conversations/messages and queue work; browser shows chat and polls worker status. The worker supports loopback Ollama, authenticated HTTPS, and an explicitly configured SSH tunnel for Spark placement. | Verify the private Spark-to-Dongbo route and model endpoint before enabling Spark placement; then add full conversation lifecycle, model selection/comparison, progressive output, cancellation, queued follow-ups, search and organization. |
-| Voice | Browser uploads one recording of at most 30 seconds; Spark transcribes local WAV with CUDA/Whisper. | Ordered, bounded chunks for up to 30 minutes, incremental transcript, finish/cancel, retries without duplicates, prompt audio cleanup. |
+| Chat | The previous Go/SvelteKit app has a worker queue, but it is not part of this deployment. Open WebUI is deployed independently first. | Verify the upstream Open WebUI interface and authentication. Model/provider and worker integration are deferred and must not introduce the old Go API into this deployment. |
+| Voice | The previous Go API/Spark worker support bounded WAV transcription; they are not connected in this deployment. | Defer voice-worker integration until separately requested and designed for Open WebUI. |
 | Streaming voice draft | Migration 007 and Go voice types/store are uncommitted drafts; handlers/worker routes are not wired and migration state is unknown. | Reconcile the draft against the migration ledger and a disposable test database before activation; never assume it has been applied. |
 | Identity | Owner-only magic-link session plus scoped worker/API bearer credentials. | Multi-user/group roles and resource-level authorization, introduced without weakening existing sessions. |
 | Other workspace features | No current knowledge, web research, extension marketplace, execution sandbox, collaboration, or administration UI was verified. | Add in later milestones; show unavailable until each feature is implemented and its dependencies are healthy. |
 
 ### Delivery and safety gates
 
-- Keep the Go/SvelteKit/PostgreSQL architecture. Do not copy Open WebUI code, distinctive expression, or branding.
+- Use the pinned Open WebUI source as the primary app foundation while retaining the existing Go control-plane and worker contracts. Keep upstream source notices intact and keep the Open WebUI source boundary updateable.
+- This delivery deploys only Open WebUI built from the pinned upstream source. Treat the previous Go/SvelteKit project as out of scope; do not add its endpoints/services or port its features in this phase.
 - Do not enable Titan, public/hosted remote inference, TTS, image/video providers, web access, or extensions as silent defaults. Cross-host inference is limited to the selected Dongbo model over an explicitly configured private authenticated encrypted route (pinned SSH tunnel or authenticated TLS).
 - Require authenticated, tenant-scoped authorization and audit events for private data and privileged actions.
 - All model/worker queues, uploads, transcripts, stored files, scheduled work, and workspaces need explicit size, time, concurrency, and retention limits.
 - The current agent queue accepts at most eight pending or running jobs per tenant; capacity failures must be explicit, not silently dropped or auto-retried.
-- Before file-storage implementation, confirm the private storage target. Default recommendation: a user-controlled private location reachable by the API/worker deployment; do not use Vercel ephemeral disk or a hosted bucket without explicit opt-in.
+- The Open WebUI deployment is one application container on the DGX with persistent files under `~/.local/share/ekdbot/open-webui/data`. Keep the existing EKDBot deployment separate and unchanged.
+- Reuse the existing PostgreSQL database on the Hostinger VPS (referenced by Vercel Production's encrypted `DATABASE_URL`) for Open WebUI, but keep the Go migration tool out of this deployment. The reviewed core table names are distinct; back up the database before Open WebUI's startup migrations.
+- Bind the DGX app only to loopback. Public access must use HTTPS through a loopback-only reverse SSH tunnel and the existing Hostinger VPS Nginx. Do not expose the DGX app port directly.
+- Keep initial-admin signup enabled only for loopback bootstrap; disable it before enabling public ingress. Block subsequent self-signup.
+- The Hostinger DNS record for `bot.ekddigital.com`, VPS Nginx configuration, reverse tunnel persistence, and public smoke test are deployment gates. Do not change `ekdbot.ekddigital.com`.
 - Before agent execution is enabled, verify an isolated runtime on an approved host, with no host mounts, least privilege, resource quotas, action approval, and reliable teardown.
 - Database tasks use an explicitly verified disposable test database. Do not point test or migration commands at Vercel or the personal VPS application database. Migration 007 remains draft until its target and ledger status are verified.
+- The user has authorized Open WebUI to create its tables in the existing Hostinger VPS PostgreSQL database. Run only Open WebUI migrations; do not run the legacy Go migration tool against that database.
 - The priorities below are inherited from the seven user stories; cross-cutting requirements are scheduled in the earliest milestone that needs them.
 
 ## Technical Context
 
-- **Language/Version**: Go 1.27; TypeScript 6 and Svelte 5; Python 3 for Spark worker (exact supported minor still needs pinning).
-- **Primary Dependencies**: `pgx` with handwritten SQL migrations; SvelteKit static SPA; Ollama-compatible API on Dongbo; pinned SSH tunnel or authenticated HTTPS from the Spark agent worker; local Whisper/CUDA on Spark.
-- **Storage**: PostgreSQL 14+ for transactional data. File/object storage is a design gate; no persistent local filesystem on the Vercel API runtime.
-- **Testing**: Go `testing`/`httptest`, real isolated PostgreSQL integration tests, Python `unittest`, Playwright browser E2E, and bounded hardware smoke tests for the two verified workers.
-- **Target Platform**: Existing Go API deployment, PostgreSQL on the user's controlled infrastructure, and separately run Dongbo/Spark workers.
+- **Language/Version**: Upstream Open WebUI v0.9.1 uses Python 3.11–3.12 and Svelte 5; EKDBot keeps Go 1.27 and its Spark Python worker.
+- **Primary Dependencies**: Pinned upstream Open WebUI `v0.9.1` source built as an ARM64 Docker image and published to private GHCR. External model/worker connections are deferred.
+- **Storage**: Reuse the existing Hostinger VPS PostgreSQL database referenced by `DATABASE_URL`. The reviewed Open WebUI and legacy Go core table names are distinct; run only Open WebUI's migrations, and back up the database before its first startup. Persist application files under `~/.local/share/ekdbot/open-webui/data`.
+- **Testing**: Upstream/frontend checks, focused Python API tests, Go `testing`/`httptest`, isolated PostgreSQL, HTTPS routing smoke tests through the VPS ingress, and bounded hardware checks for Dongbo/Spark.
+- **Target Platform**: AskOrAct DGX Spark Docker host, with the existing Hostinger VPS as public HTTPS ingress for `bot.ekddigital.com`.
 - **Performance Goals**: Voice chunks are bounded to 5 seconds; under normal verified Spark load, each chunk's transcript is visible within 10 seconds. A worker is visibly degraded/offline within 45 seconds of its last heartbeat. Voice sessions cap at 30 minutes (360 chunks); queues and transcript size are bounded.
 - **Constraints**: Local-first; no Titan; no automatic external-provider fallback; no unbounded model, browser, filesystem, or worker usage; existing tenant, idempotency, cursor, cookie, and worker-lease semantics must be preserved.
 
 ## Constitution Check
 
-No project constitution was found; the spec checklist records this. The plan passes against the constraints recorded in the spec and current architecture artifacts: additive change only, existing Go/SvelteKit stack, verified local workers first, explicit external-service opt-in, least privilege, bounded resource use, and no wholesale source/branding reuse.
+No project constitution was found. This plan supersedes the earlier Go/Svelte-only approach after the user's explicit decision to adopt Open WebUI. It retains the user's exclusions, requires license notices and the approved 50-user branding limit, keeps AskOrAct separate, and routes model work only to verified local workers.
 
 ## Applied Guidelines
 
-- No matching technology migration guideline applies. The available Spring Boot and Struts-to-Spring guides do not match this Go/SvelteKit feature addition.
+- The task is an application-foundation migration, not a Spring/Struts technology migration.
 - Preserve existing `application/problem+json`, tenant scoping, request IDs, idempotency, bounded cursor pagination, worker-role credentials, and explicit migration workflow described in `api/openapi.yaml`, `wire_contracts.yaml`, and `data-model.md`.
 - Add and update the OpenAPI contract alongside each implemented endpoint. Do not document planned or disabled routes as available.
 
 ## Implementation Steps
+
+### Phase 0: Open WebUI foundation and deployment (active)
+
+#### Step 0.1: Import a clean, pinned upstream source
+- **Requirements**: REQ-028, REQ-029, REQ-031
+- **Description**: Import the official Open WebUI v0.9.1 source, preserve all license/notice/history files, record the upstream commit, and keep the import inside EKDBot. Do not use the ignored reference snapshot or alter the separate AskOrAct/EKDFlow worktrees.
+
+Tasks:
+- [x] T043 Import the official Open WebUI v0.9.1 source into the EKDBot repository using an updateable upstream boundary; verify the imported tree and license files against the official tag.
+- [x] T044 Configure EKDBot branding for the owner-only deployment, allow only first-admin bootstrap on the protected URL, block subsequent self-signup, retain upstream attribution/notices, and document the ≤50 end-user rolling-30-day condition.
+
+#### Step 0.2: Deploy the app on the DGX host
+- **Requirements**: REQ-030
+- **Description**: Run the pinned upstream Open WebUI source on the AskOrAct DGX Spark, and use the existing VPS as an HTTPS reverse proxy for `bot.ekddigital.com`. Code-only `main` releases are tested with isolated SQLite and promoted by immutable digest; migration changes are manually gated. Do not deploy the previous Go/SvelteKit application or change the current EKDBot domain.
+
+Tasks:
+- [ ] T045 Superseded: the Vercel deployment was attempted and failed at the 5.12 GB extended function size limit; do not promote it or change `ekdbot.ekddigital.com`.
+- [x] T046 Reuse the existing encrypted Vercel Production `DATABASE_URL` for the DGX deployment, back it up before migration, configure a stable secret and secure cookies, and verify Open WebUI migrations create its tables; do not use ephemeral SQLite or run legacy Go migrations.
+- [x] T049 Deploy `ghcr.io/open-webui/open-webui:v0.9.1` on the DGX with the checked-in Compose file, persistent volume, loopback-only port, and owner-only authentication.
+- [ ] T050 Configure the persistent VPS reverse tunnel and HTTPS proxy, create the Hostinger DNS record for `bot.ekddigital.com`, and verify public health and owner sign-in before considering the deployment complete.
+- [ ] T051 Configure private GHCR publishing and the Spark polling rollout; require isolated SQLite candidate checks, immutable-digest promotion, and explicit migration approval after a fresh production backup. Keep the existing hidden deployment directory and install no registry credentials in the repository.
+
+#### Step 0.3: Connect the verified local coding worker
+- **Requirements**: REQ-005, REQ-027, REQ-030
+- **Description**: Deferred. Do not connect this deployment to the previous Go API or workers unless separately requested.
+
+Tasks:
+- [ ] T047 Deferred: no Go endpoint or worker bridge is part of the Open WebUI-only deployment.
+- [ ] T048 Smoke-test the protected DGX app and final HTTPS URL for Open WebUI availability and owner sign-in; verify the existing PostgreSQL connection and Open WebUI-created tables without running legacy Go migrations.
+
+**Execution note**: Existing tasks T001–T042 were authored for the former native Go/Svelte UI and are not executable until their UI paths, ownership, and acceptance criteria are remapped to the adopted Open WebUI foundation. Do not continue those tasks by adding duplicate native chat features.
 
 ### Phase 1: Setup
 
@@ -265,6 +302,11 @@ Tasks:
 ## Project Structure
 
 ```text
+open-webui/                          # pinned official Open WebUI source, license files retained
+  backend/                           # Python FastAPI application
+  src/                               # SvelteKit frontend
+  package.json
+  pyproject.toml
 api/openapi.yaml
 cmd/
   api/
@@ -291,9 +333,7 @@ internal/
   workspace/
   testsupport/
 apps/web/src/
-  lib/components/
-  lib/api.ts
-  routes/
+  # legacy UI reference only; integrate selected behavior into Open WebUI
 workers/spark/
   voice_worker.py
   tests/
@@ -307,15 +347,15 @@ Create a domain package only when the corresponding milestone needs it. Keep pro
 
 ### Test tiers and tooling
 
-- **appType**: Mixed Go REST API + SvelteKit SPA + separately run agent/speech workers.
+- **appType**: Pinned upstream Open WebUI SvelteKit frontend + Python FastAPI served together by its Docker image; public access uses one HTTPS origin through Hostinger Nginx and the DGX reverse tunnel.
 - **Critical user journeys**:
   1. Sign in, start a chat, select the verified Dongbo model, receive progressive output, reload/search/resume the persisted conversation, then archive/delete it.
   2. Record a 30-minute synthetic voice session in ordered 5-second chunks; see partial transcripts, handle duplicate/reordered retries and a worker outage, finish/cancel, and verify audio cleanup.
   3. Upload a supported document and explicitly request a public URL research fetch; receive a source-grounded answer with inspectable citations and verify private-network URLs are denied.
   4. Create a versioned preset with an approved tool, run a benign task in an isolated workspace, inspect its artifact/logs, and verify an out-of-scope file/process action is denied.
   5. Create two isolated test users, share a restricted space, collaborate, revoke access, and verify a non-member cannot read it; verify admin changes are audited.
-- **primaryValidationStack**: Go unit and `httptest` API tests; PostgreSQL 14+ integration tests against an isolated disposable database; Playwright headless Chromium against the running SvelteKit/Go application; Python worker unit tests with stubbed API/inference; opt-in, bounded Dongbo/Spark hardware smoke tests. Normal CI must not load a large model, send email, fetch arbitrary public web pages, or call a hosted provider.
-- **Canonical test commands**: The current baseline is `npm run test:go` and `npm run check`; add a top-level `npm test` orchestrating the documented unit, integration, and E2E tiers. Keep tier-specific commands available for local iteration, but do not omit a new suite from the canonical command.
+- **primaryValidationStack**: Open WebUI frontend checks/build, focused Python backend tests, Go unit and `httptest` API tests; PostgreSQL integration tests against isolated disposable databases; Playwright against the HTTPS single-origin app; Python worker tests with stubbed API/inference; opt-in, bounded Dongbo/Spark smoke tests. Normal CI must not load a large model, send email, fetch arbitrary public web pages, or call a hosted provider.
+- **Canonical test commands**: Preserve the existing Go checks and add focused Open WebUI frontend/backend validation. The canonical command must report each suite and fail on required checks; deployment smoke tests remain a separate opt-in tier.
 - **Legacy test assets**: Discovered Go tests in `internal/**` and the three-case Python `unittest` suite in `workers/spark/test_voice_worker.py`; these are unit/handler tests, not legacy browser E2E. Keep and extend them. No Playwright/Cypress/Selenium suite or `.github/workflows/` directory was found.
 
 ### Independent capability axes and current environment
@@ -338,7 +378,7 @@ Environment observed while planning: Docker unavailable; Node.js 25.8.0 availabl
 | EKDSend/email | Stub in unit and E2E tests; never send live mail. |
 | Web research/media/extensions | Disabled or deterministic local stubs by default. Test URL policy and adapter failures without uncontrolled network access. |
 | Filesystem/object storage | Use a per-test temporary directory or isolated test bucket; enforce size quotas and remove only test-owned paths. Production storage remains private and explicitly configured. |
-| Browser/API contract | Serve the built SvelteKit assets and Go API in E2E; validate route shapes against `api/openapi.yaml`. Use Playwright fixtures for unique principals, cleanup, and auth denial. |
+| Browser/API contract | Serve the built Open WebUI frontend and Python API through one HTTPS origin at `bot.ekddigital.com`. Legacy Go routes are excluded. Use Playwright fixtures for owner access, cleanup, and denied unauthenticated access. |
 | Workspace execution | Use a disposable isolated test runtime only; no host filesystem mounts or production credentials. Test resource denial and teardown without running untrusted user code on the API host. |
 
 Add reusable Go test helpers for isolated database setup, UUID-scoped fixtures, auth cookies/bearer roles, and cleanup; Python helpers for fake worker API/inference; and Playwright fixtures for user setup and teardown. Add startup/readiness tests for API, agent worker, Spark worker, migration CLI, database-create CLI, and browser workspace. Every implementation task runs its module-level checks and reports pass/fail/skip counts; a failing required test means the task is not complete.
@@ -387,3 +427,7 @@ Add reusable Go test helpers for isolated database setup, UUID-scoped fixtures, 
 | REQ-025 | Local-first opt-in, minimal intermediate retention, audit controls | 2.1, 2.2, 5.3, 5.8, 6.3, 6.4 | provider/storage policies, ACL/audit, lifecycle and sandbox |
 | REQ-026 | Accessible, localization-ready, installable responsive UI | 3.2, 4.2, 6.5 | Svelte workspace, accessibility and Playwright checks |
 | REQ-027 | Staged delivery, measurable acceptance, truthful unavailable states | 1.1, 1.2, 2.1, 7.1 | test scaffold, safe test database guards, API contracts, acceptance suite, capability matrix |
+| REQ-028 | Pinned official Open WebUI foundation and retained notices | 0.1 | imported source revision, upstream license/notice files, provenance verification |
+| REQ-029 | EKDBot branding only within the ≤50-user license exception | 0.1 | owner-only configuration, self-signup disabled, documented end-user limit |
+| REQ-030 | Deploy upstream-source Open WebUI on Spark with private-GHCR polling and migration-gated promotion | 0.2 | ARM64 image, isolated SQLite candidate, immutable digest, rollback, loopback-only reverse tunnel, HTTPS ingress, and owner smoke test |
+| REQ-031 | No AskOrAct code, credentials, or runtime dependency | 0.1, 7.1 | repository/deployment boundary review |

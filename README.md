@@ -1,128 +1,120 @@
-# EKDBot control plane
+# EKDBot
 
-The control plane is a single-owner task inbox, built as a Go API with a
-component-based SvelteKit UI. Go owns authentication, persistence, task
-validation, and HTTP APIs. SvelteKit and Tailwind provide the browser
-experience; the built static assets are embedded and served by Go. This is a
-separate project from AskOrAct.
+EKDBot is adopting the official Open WebUI v0.9.1 source as its primary
+application and user-facing product. New interface and workspace work should
+extend Open WebUI; do not build a parallel product in the earlier SvelteKit
+frontend. The pinned source and its upstream license notices are kept in
+[`open-webui/`](./open-webui/); provenance and update guidance are recorded in
+[`open-webui/UPSTREAM.md`](./open-webui/UPSTREAM.md).
 
-The current slice supports EKDSend magic-link sign-in, a persisted text/voice
-chat workspace, and the original pending task inbox. The source includes
-authenticated outbound workers intended to route coding replies to Dongbo's
-local Qwen3-Coder model and voice transcription to Spark's local Whisper model.
-Worker services and credentials must be provisioned separately. Chat workers
-do not receive database credentials, workspace files, shell access, or tool
-execution permissions.
+Deploy only upstream Open WebUI on the AskOrAct DGX Spark and expose it at
+`bot.ekddigital.com` through the existing Hostinger VPS. Do not create a Go
+service, another Vercel project, or a parallel frontend. The previous
+Go/SvelteKit project is out of the deployment scope; this phase does not reuse
+its endpoints. The AskOrAct application and code are not modified or connected
+to EKDBot; the DGX is used only as hosting infrastructure.
+
+The repository also retains the earlier Go control-plane and worker code.
+Those endpoints and workers are not deployed or connected in this Open WebUI
+phase; their API and configuration details below are legacy reference only.
 
 ## Architecture and conventions
 
-- Go packages are separated by responsibility (`auth`, `email`, `httpapi`,
-  `store`, and `website`).
-- The Svelte UI uses focused components under `apps/web/src/lib/components`,
-  shared API calls in `apps/web/src/lib/api.ts`, and shared types in
-  `apps/web/src/lib/types.ts`.
-- Tailwind utility classes are used for styling; component-specific raw CSS is
-  intentionally avoided.
-- API errors use problem-details responses with request IDs. Task creation
-  uses bounded input validation, cursor pagination, and idempotency keys.
-- Database migrations are versioned and are not applied automatically at
-  application startup.
+- Open WebUI (`open-webui/`) owns the primary chat, frontend, and application
+  backend. Implement new user-facing capabilities there or through an
+  explicitly designed Open WebUI integration.
+- The previous Go/SvelteKit application is not deployed or extended in this
+  phase. Keep the pinned upstream Open WebUI source as the sole application
+  foundation.
+- Any later integration of previous-project behavior is a separate,
+  explicitly scoped task; it must not add another app or frontend.
 
 ## Requirements
 
-- Go 1.27 or newer
-- Node.js and npm compatible with the SvelteKit/Vite versions in the lockfile
-- PostgreSQL 14 or newer
+- The AskOrAct DGX Spark runs Ubuntu 24.04 with Docker Compose and supports the
+  pinned upstream ARM64 Open WebUI image.
+- The existing persistent PostgreSQL database configured by Vercel's
+  `DATABASE_URL` will be reused for Open WebUI. Uploaded-file persistence still
+  needs a durable storage strategy before production use.
+- Go is needed only for local development/tests of the legacy control-plane
+  code, not to run Open WebUI.
 
 ## Configuration
 
-Set these in the Vercel project environment for `ekdbot.ekddigital.com`. Secret
-values belong in Vercel's encrypted environment settings, not in this
-repository or in `.env.example`.
+Open WebUI will use the existing PostgreSQL database on the Hostinger VPS; its
+connection URL is currently stored as Vercel Production's encrypted
+`DATABASE_URL`. Do not replace or print its secret value. The URL is
+transferred to a mode-`0600` `.env` file on the DGX and is not committed. A
+static table-name review found no direct overlap between Open WebUI's current
+core tables and the retained Go control-plane tables (`chat_message` in Open
+WebUI versus `chat_messages` in Go). Back up the database before first
+startup. Run only Open WebUI's own migrations; never run the legacy Go
+migration tool against this database.
 
-| Variable | Required | Purpose |
-|---|---:|---|
-| `DATABASE_URL` | Yes | PostgreSQL VPS connection URL. Remote database connections must use TLS. |
-| `EKDBOT_OWNER_EMAIL` | Yes | The only email address permitted to sign in. |
-| `EKDSEND_API_KEY` | For email sign-in | EKDSend credential. |
-| `EKDSEND_FROM` | For email sign-in | Verified sender address. |
-| `EKDSEND_API_URL` | No | EKDSend API base URL; defaults to `https://es.ekddigital.com/api/v1`. |
-| `EKDBOT_PUBLIC_URL` | No | Public origin used in email links; defaults to `https://ekdbot.ekddigital.com`. |
-| `EKDBOT_API_TOKEN` | No | Optional machine-to-machine bearer token (at least 32 bytes). |
-| `EKDBOT_AGENT_WORKER_TOKEN` | For agent worker | Dedicated bearer credential for the coding worker (at least 32 bytes). |
-| `EKDBOT_SPEECH_WORKER_TOKEN` | For Spark worker | Dedicated bearer credential for the speech worker (at least 32 bytes). |
-| `EKDBOT_TENANT_ID` | No | Server-assigned tenant ID; defaults to `owner`. |
-| `EKDBOT_ACTOR_ID` | No | Server-assigned actor ID; defaults to `owner`. |
-| `PORT` | Platform | Vercel-provided listening port. |
+Production uses a stable `WEBUI_SECRET_KEY`, `ENABLE_SIGNUP=false`,
+`ENABLE_INITIAL_ADMIN_SIGNUP=false`, `WEBUI_AUTH_COOKIE_SECURE=true`, and
+`WEBUI_SESSION_COOKIE_SECURE=true`. First-admin setup is complete. Keep the
+application bound to DGX loopback; the `bot.ekddigital.com` route is active
+through the existing HTTPS proxy and reverse tunnel. The current
+`ekdbot.ekddigital.com` deployment is unchanged. Uploaded-file persistence
+uses the DGX-hosted bind-mounted data directory; a separate durable backup
+policy is still needed before production uploads.
 
-`EKDSEND_API_KEY` and `EKDSEND_FROM` must be configured together. For local
-development, copy `.env.example` to `.env` and set local values. The Go API and
-database-creation/migration commands load `.env` when present without
-overriding environment variables already provided by the shell. Keep `.env`
-private; it is Git-ignored.
-Do not put production credentials in it. The Go server accepts
-`EKDBOT_DATABASE_URL_FILE` and
-`EKDBOT_API_TOKEN_FILE` as protected-file alternatives. Such files must be
-regular, non-symlink files with permissions that exclude group and other users.
+The legacy Go control-plane's `.env`, protected-file variables, and migrations
+are for local/legacy work only. They are not Open WebUI deployment
+configuration.
 
-## Local development
+Open WebUI's startup migrations create its own tables in the existing
+PostgreSQL database. They do not require dropping the legacy tables; preserving
+those tables keeps the earlier application data available if rollback is ever
+needed.
 
-Install the JavaScript workspace dependencies once:
+## Open WebUI local development
 
-```sh
-npm install
-```
+Use the upstream Open WebUI instructions in
+[`open-webui/README.md`](./open-webui/README.md). The deployment root is
+the pinned upstream Docker image; do not start or build the old Go/SvelteKit
+app as part of this deployment. See
+[`deploy/open-webui-dgx/README.md`](./deploy/open-webui-dgx/README.md) for the
+DGX deployment topology and status.
 
-Set `DATABASE_URL` to the dedicated `ekdbot` database on your PostgreSQL VPS.
-Then create that database if needed and apply all pending EKDBot migrations:
+## Deployment status
 
-```sh
-go run ./cmd/dbcreate
-go run ./cmd/migrate
-```
+The Open WebUI Vercel attempt exceeded the 5.12 GB extended function limit.
+The existing `ekdbot.ekddigital.com` deployment remains unchanged; Open WebUI
+currently runs separately as the official `ghcr.io/open-webui/open-webui:v0.9.1`
+ARM64 image on the AskOrAct DGX Spark. The approved next step is private-GHCR
+publishing from the pinned upstream source and health-gated Spark polling
+rollouts; automation is not yet active.
 
-`dbcreate` connects to PostgreSQL's maintenance database and creates `ekdbot`
-only if it does not already exist. The configured database role must have
-`CREATEDB` permission. `migrate` applies pending EKDBot migrations; these
-commands do not drop existing data.
+The healthy container is bound to `127.0.0.1:8080` and persists data under
+`/home/ci2p/.local/share/ekdbot/open-webui/data`. It uses the existing
+PostgreSQL database, and Open WebUI's `auth`, `chat`, `chat_message`, `config`,
+and `user` tables are present. The pre-migration backup is
+`/home/ci2p/.local/share/ekdbot/backups/pre-openwebui-20261205-19618bbb.dump`.
+The private `.env` is mode `0600`; signup and initial-admin bootstrap are
+disabled with one registered user. Production Compose enforces
+secure authentication/session cookies and the `EKDBot (Open WebUI)` display
+name.
 
-Start the Go API and SvelteKit dev server in separate terminals:
+The `bot.ekddigital.com` DNS, HTTPS proxy, and restricted reverse tunnel are
+active; public `/ready` returns 200. Owner sign-in has not been independently
+smoke-tested in this audit, so T050 remains open. One public health request
+measured about 5.55 seconds to first byte, versus about 0.82 seconds on the
+DGX loopback; this is a single-sample baseline, not a performance conclusion.
+The legacy Go migrations (`005_create_auth_sessions.sql`,
+`006_create_chat.sql`, and `007_stream_voice_sessions.sql`) apply only to the
+legacy control plane and must never be run against the Open WebUI database.
 
-```sh
-npm run dev:api
-npm run dev:web
-```
+## Legacy local model workers (not deployed)
 
-The web development server proxies `/v1` API requests to `127.0.0.1:8080`.
-For a production-like local build:
-
-```sh
-npm run build
-```
-
-## Vercel application build
-
-The Vercel build command installs frontend dependencies, builds the static
-SvelteKit/Tailwind assets, and builds the Go server binary. The Go runtime
-serves both the API and embedded web assets using Vercel's `PORT`.
-
-Migration `005_create_auth_sessions.sql` adds the one-time magic-link and
-session tables. PostgreSQL remains on the personal VPS; set Vercel's
-`DATABASE_URL` to that VPS database. Migrations are not run by deployment or
-application startup and must be applied explicitly with the commands above.
-Migration `006_create_chat.sql` adds chat conversations, messages, and the
-worker queue. It stores voice audio as a bounded WAV payload until
-transcription completes; expired unclaimed audio is cleared the next time a
-chat or worker queue request runs. Applying this migration to the production
-database is a separate, explicit operation.
-
-## Local model workers
-
-The workers make outbound HTTPS requests to the control plane; neither model
-host exposes Ollama, SSH, PostgreSQL, or a worker API publicly. Use different
-random credentials for the two worker roles, configure them in Vercel's
-encrypted environment settings, and install the matching credential on each
-worker using a protected file (mode `0600`). Workers do not need `DATABASE_URL`.
+These instructions describe the retained Go workers, not the Open WebUI
+deployment. The workers make outbound HTTPS requests to the legacy control
+plane; neither model host exposes Ollama, SSH, PostgreSQL, or a worker API
+publicly. If the legacy workers are separately operated, use different random
+credentials for each role, configure them only in that control plane's
+environment, and install the matching credential on each worker using a
+protected file (mode `0600`). Workers do not need `DATABASE_URL`.
 The intended placement is the agent worker on Spark and coding inference on
 Dongbo. The preferred Spark-to-Dongbo route is a private SSH tunnel with
 public-key authentication and strict host-key verification. The worker forwards
@@ -204,7 +196,10 @@ Spoken assistant responses (Kokoro) are not enabled in this slice. Workers
 process one job at a time, and the model weights stay on their existing hosts
 rather than being copied into the app or deployment.
 
-## API v1
+## Legacy Go API v1 (not deployed)
+
+The routes below belong to the legacy Go control plane. They are not served by
+the Open WebUI DGX deployment.
 
 - `GET /healthz` — database readiness check.
 - `POST /v1/auth/magic-links` — request an owner-only sign-in link.
@@ -242,3 +237,11 @@ go test ./...
 
 The automated tests use fake repositories and synthetic data; they do not
 connect to the Vercel database or send real email.
+
+
+# OpenWeb-UI Port When running from local mac on spark server
+
+`http://localhost:18081`
+# Command
+
+`ssh -N -L 18081:127.0.0.1:8080 askoract`
